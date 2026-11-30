@@ -37,17 +37,25 @@ export interface DataBundle {
   facilities: Facility[];
   facilitiesVersion: string;
   routingGraphVersion: string;
+  /** Region the graph covers, e.g. "nynj-metro" (from the tile build manifest). */
+  routingRegion: string;
+  /** Engine version the tiles were built for, e.g. "3.9.1". */
+  routingEngineVersion: string | null;
 }
 
 export function loadData(config: AppConfig): DataBundle {
   const dataDir = fromRoot(config.paths.dataDir);
   const rvFile = fromRoot(config.paths.routingDataVersionFile);
-  const routingGraphVersion = existsSync(rvFile) ? z.object({ osmExtractDate: z.string() }).parse(readJson(rvFile)).osmExtractDate : 'not-built';
+  const rv = existsSync(rvFile)
+    ? z.object({ osmExtractDate: z.string(), region: z.string().default('unknown'), valhallaVersion: z.string().optional() }).parse(readJson(rvFile))
+    : null;
   return {
     restrictions: loadRecords(join(dataDir, 'restrictions'), HazardSchema),
     restrictionsVersion: readManifest(join(dataDir, 'restrictions')),
     facilities: loadRecords(join(dataDir, 'facilities'), FacilitySchema),
     facilitiesVersion: readManifest(join(dataDir, 'facilities')),
-    routingGraphVersion,
+    routingGraphVersion: rv?.osmExtractDate ?? 'not-built',
+    routingRegion: rv?.region ?? 'not-built',
+    routingEngineVersion: rv?.valhallaVersion ?? null,
   };
 }

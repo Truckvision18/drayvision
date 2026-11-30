@@ -89,7 +89,10 @@ export const defaults: Omit<AppConfig, 'environment'> = {
     timeoutMs: 10_000,
     defaultValhallaUrl: 'http://localhost:8002',
     departureBucketSeconds: 900,
-    alternates: 2,
+    cacheCoordDecimals: 5,
+    // Up to 3 alternates so the safety layer can reject an unsafe primary and promote a safe one.
+    alternates: 3,
+    engineMaxAlternates: 3,
     truckCosting: {
       useHighways: 1.0, // drayage: prefer highways over local streets
       useTolls: 0.5, // neutral until per-trip toll preference lands

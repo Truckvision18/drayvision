@@ -20,7 +20,7 @@ describe('provider factory', () => {
 const valhallaOpts = (fetchImpl: unknown, graphVersion = '2026-11-01') => ({
   baseUrl: 'http://valhalla',
   timeoutMs: 1000,
-  alternates: 2,
+  maxAlternates: 3,
   truckCosting: loadConfig('test', {}, {}).routing.truckCosting,
   graphVersion,
   fetchImpl: fetchImpl as typeof fetch,
@@ -80,10 +80,10 @@ describe('Valhalla adapter', () => {
   it('parses /route with alternates, voice text, shape indices and graph version', async () => {
     const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as { alternates?: number; costing: string };
-      expect(body).toMatchObject({ costing: 'truck', alternates: 2 });
+      expect(body).toMatchObject({ costing: 'truck', alternates: 3 });
       return new Response(JSON.stringify({ trip, alternates: [{ trip }] }));
     });
-    const routes = await new ValhallaRouting(valhallaOpts(fetchImpl)).route({ origin: { lng: 0, lat: 0 }, destination: { lng: 1, lat: 1 }, profile: rig });
+    const routes = await new ValhallaRouting(valhallaOpts(fetchImpl)).route({ origin: { lng: 0, lat: 0 }, destination: { lng: 1, lat: 1 }, profile: rig, alternates: 3 });
     expect(routes).toHaveLength(2);
     const [r] = routes;
     expect(EngineRouteSchema.parse(r)).toEqual(r); // adapter output IS the shared engine shape
@@ -96,7 +96,7 @@ describe('Valhalla adapter', () => {
   it('turns "no path" errors into a 422 NoRouteError', async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error_code: 442, error: 'No path could be found for input', status_code: 400 }), { status: 400 }));
     const err = await new ValhallaRouting(valhallaOpts(fetchImpl))
-      .route({ origin: { lng: 0, lat: 0 }, destination: { lng: 1, lat: 1 }, profile: rig })
+      .route({ origin: { lng: 0, lat: 0 }, destination: { lng: 1, lat: 1 }, profile: rig, alternates: 3 })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(NoRouteError);
     expect(err).toMatchObject({ statusCode: 422 });
@@ -106,7 +106,7 @@ describe('Valhalla adapter', () => {
     const down = vi.fn(async () => {
       throw new TypeError('fetch failed');
     });
-    const req = { origin: { lng: 0, lat: 0 }, destination: { lng: 1, lat: 1 }, profile: rig };
+    const req = { origin: { lng: 0, lat: 0 }, destination: { lng: 1, lat: 1 }, profile: rig, alternates: 3 };
     await expect(new ValhallaRouting(valhallaOpts(down)).route(req)).rejects.toMatchObject({ statusCode: 502 });
     const boom = vi.fn(async () => new Response('{}', { status: 500 }));
     await expect(new ValhallaRouting(valhallaOpts(boom)).route(req)).rejects.toMatchObject({ statusCode: 502 });

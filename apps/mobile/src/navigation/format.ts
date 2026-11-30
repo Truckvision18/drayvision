@@ -16,3 +16,10 @@ export function formatDuration(s: number): string {
   const h = Math.floor(mins / 60);
   return `${h} h ${mins % 60} min`;
 }
+
+/** Wall-clock time for an arrival estimate, e.g. "3:42 PM" (no Intl dependency — Hermes-safe). */
+export function formatClock(d: Date): string {
+  const h = d.getHours();
+  const m = d.getMinutes();
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}

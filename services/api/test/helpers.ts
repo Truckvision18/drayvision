@@ -108,6 +108,8 @@ export function testContext(
       facilities,
       facilitiesVersion: 'test-facilities-1',
       routingGraphVersion: 'not-built',
+      routingRegion: 'test-region',
+      routingEngineVersion: null,
     },
     tiles: opts.tiles === undefined ? mockTileUpstream : opts.tiles,
     mapUsage: new MemoryMapUsage(),

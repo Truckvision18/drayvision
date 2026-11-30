@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
-import { profileCompleteness, type LngLat, type RouteResponse, type TruckProfile } from '@drayvision/shared';
+import { profileCompleteness, type LngLat, type Route, type TruckProfile } from '@drayvision/shared';
 import { api as defaultApi, type RoutingApi } from '../api/client';
 import { config } from '../config';
 import { useLocation } from '../location/LocationContext';
@@ -7,14 +7,16 @@ import { syncPrefetch } from '../map/prefetch';
 import { useTileConfig } from '../map/TileConfigContext';
 import { useProfiles, type ProfilesValue } from '../profiles/ProfileContext';
 import { activeRoute, initialNav, navReducer, type NavEvent, type NavState } from './navState';
+import { createPlatformSpeaker } from './platformSpeaker';
 import { indexRoute, initialTracker, trackFix, type RouteIndex, type TrackerState } from './progress';
+import { VoiceQueue, type Speaker } from './voice';
 
-/** Speaks or displays an announcement. Voice (TTS) plugs in here later; default is display-only. */
-export type Announcer = (text: string) => void;
 
 interface NavValue {
   state: NavState;
   dispatch: React.Dispatch<NavEvent>;
+  /** Voice guidance queue (mute / inspect). */
+  voice: VoiceQueue;
 }
 
 const NavCtx = createContext<NavValue | null>(null);
@@ -25,29 +27,54 @@ export function useNav(): NavValue {
   return v;
 }
 
-const silent: Announcer = () => undefined;
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : 'Routing failed');
 
 /**
- * Ask for truck routes for the ACTIVE profile. Never guesses a profile: no profile or an
- * incomplete one is a failure with the "complete your truck profile" message (the server
- * enforces the same rule). Uses the device route cache, which is keyed by profile version.
+ * Ask OUR API for truck routes for the ACTIVE profile — never a routing engine directly.
+ * Never guesses a profile: no profile or an incomplete one is a failure with the "complete
+ * your truck profile" message (the server enforces the same rule).
+ *
+ * A reroute is a NEW route: it always goes to the server (never the device cache), where it is
+ * safety-validated exactly like an initial route.
  */
-async function requestRoutes(api: RoutingApi, profiles: ProfilesValue, profile: TruckProfile | null, origin: LngLat, destination: LngLat): Promise<RouteResponse> {
+async function requestRoutes(
+  api: RoutingApi,
+  profiles: ProfilesValue,
+  profile: TruckProfile | null,
+  origin: LngLat,
+  destination: LngLat,
+  reason: 'initial' | 'reroute',
+): Promise<Route[]> {
   if (!profile) throw new Error('Add a truck profile before planning a route.');
   const completeness = profileCompleteness(profile);
   if (!completeness.complete) throw new Error(completeness.message!);
-  const cached = profiles.cachedRoute(origin, destination, profile);
-  if (cached) return cached;
-  const response = await api.route({
-    origin,
-    destination_coords: destination,
-    truck_profile_id: profile.id,
-    departure_time: new Date().toISOString(),
-  });
-  profiles.cacheRoute(origin, destination, profile, response);
-  return response;
+  const cached = reason === 'initial' ? profiles.cachedRoute(origin, destination, profile) : null;
+  const response =
+    cached ??
+    (await api.route({
+      origin,
+      destination_coords: destination,
+      truck_profile_id: profile.id,
+      departure_time: new Date().toISOString(),
+      reason,
+    }));
+  if (!cached && reason === 'initial') profiles.cacheRoute(origin, destination, profile, response);
+  return displayable(response.routes, profile);
+}
+
+/**
+ * The device's last line of defence: only routes the server validated (not FAIL) for THIS
+ * truck at THIS profile version may be shown. Applies to initial routes and reroutes alike.
+ */
+export function displayable(routes: Route[], profile: Pick<TruckProfile, 'id' | 'version'>): Route[] {
+  return routes.filter(
+    (r) =>
+      r.safety_result.status !== 'FAIL' &&
+      r.safety_result.validated_at !== '' &&
+      r.data_versions.truck_profile_id === profile.id &&
+      r.data_versions.truck_profile_version === profile.version,
+  );
 }
 
 /**
@@ -58,8 +85,9 @@ async function requestRoutes(api: RoutingApi, profiles: ProfilesValue, profile: 
  *  - profile changes: a route planned for another truck (or an older version of this one) is
  *    void — previews are replanned, an active trip reroutes.
  */
-export function NavProvider({ children, api = defaultApi, announce = silent }: { children: React.ReactNode; api?: RoutingApi; announce?: Announcer }) {
+export function NavProvider({ children, api = defaultApi, speaker }: { children: React.ReactNode; api?: RoutingApi; speaker?: Speaker }) {
   const [state, dispatch] = useReducer(navReducer, initialNav);
+  const voice = useMemo(() => new VoiceQueue(speaker ?? createPlatformSpeaker(), config.voice), [speaker]);
   const { fix } = useLocation();
   const profiles = useProfiles();
   const fixRef = useRef(fix);
@@ -79,8 +107,8 @@ export function NavProvider({ children, api = defaultApi, announce = silent }: {
       return;
     }
     let live = true;
-    requestRoutes(apiRef.current, profilesRef.current, profilesRef.current.active, origin, state.destination)
-      .then((r) => live && dispatch({ type: 'ROUTES_LOADED', routes: r.routes }))
+    requestRoutes(apiRef.current, profilesRef.current, profilesRef.current.active, origin, state.destination, 'initial')
+      .then((routes) => live && dispatch({ type: 'ROUTES_LOADED', routes }))
       .catch((err: unknown) => live && dispatch({ type: 'FAIL', message: message(err) }));
     return () => {
       live = false;
@@ -101,8 +129,6 @@ export function NavProvider({ children, api = defaultApi, announce = silent }: {
   const routeIndex = useMemo<RouteIndex | null>(() => (navRoute ? indexRoute(navRoute) : null), [navRoute]);
   const tracker = useRef<TrackerState>(initialTracker);
   const lastTracked = useRef<{ index: RouteIndex | null; fix: typeof fix }>({ index: null, fix: null });
-  const announceRef = useRef(announce);
-  announceRef.current = announce;
 
   useEffect(() => {
     if (!routeIndex || !fix) return;
@@ -115,12 +141,28 @@ export function NavProvider({ children, api = defaultApi, announce = silent }: {
     for (const e of events) {
       if (e.type === 'progress') dispatch({ type: 'PROGRESS', progress: e.progress });
       else if (e.type === 'announce') {
-        announceRef.current(e.text);
+        voice.say(e.text, `${routeIndex.route.route_id}:m${e.maneuverIndex}@${e.atM}`);
         dispatch({ type: 'ANNOUNCE', text: e.text });
       } else if (e.type === 'off-route') dispatch({ type: 'OFF_ROUTE' });
       else dispatch({ type: 'ARRIVED' });
     }
-  }, [routeIndex, fix]);
+  }, [routeIndex, fix, voice]);
+
+  // ---- voice on trip events -----------------------------------------------------------------
+  const prevPhase = useRef(state.phase);
+  useEffect(() => {
+    const was = prevPhase.current;
+    prevPhase.current = state.phase;
+    if (was === state.phase) return;
+    if (state.phase === 'navigating' && was === 'previewing') {
+      voice.reset(); // new trip: nothing from the last one is suppressed or replayed
+      const first = state.route.maneuvers[0];
+      if (first) voice.say(first.verbal_instruction ?? first.instruction, `${state.route.route_id}:depart`);
+    }
+    if (state.phase === 'rerouting') voice.say('Off route. Finding a truck-safe way back.', `reroute:${Date.now()}`, 'reroute');
+    if (state.phase === 'navigating' && was === 'rerouting') voice.say('New route found.', `${state.route.route_id}:rerouted`, 'reroute');
+    if (state.phase === 'arrived') voice.say('You have arrived.', `${state.route.route_id}:arrived`, 'arrival');
+  }, [state, voice]);
 
   // ---- corridor prefetch --------------------------------------------------------------------
   // Only during an active trip, only the route corridor + destination area. Trip over (or a new
@@ -141,8 +183,8 @@ export function NavProvider({ children, api = defaultApi, announce = silent }: {
     const timer = setTimeout(() => {
       if (!origin) return dispatch({ type: 'FAIL', message: 'Lost GPS while rerouting' });
       lastRerouteAt.current = Date.now();
-      requestRoutes(apiRef.current, profilesRef.current, profilesRef.current.active, origin, state.destination)
-        .then((r) => live && dispatch({ type: 'REROUTED', routes: r.routes }))
+      requestRoutes(apiRef.current, profilesRef.current, profilesRef.current.active, origin, state.destination, 'reroute')
+        .then((routes) => live && dispatch({ type: 'REROUTED', routes }))
         .catch((err: unknown) => live && dispatch({ type: 'FAIL', message: message(err) }));
     }, wait);
     return () => {
@@ -151,5 +193,5 @@ export function NavProvider({ children, api = defaultApi, announce = silent }: {
     };
   }, [state]);
 
-  return <NavCtx.Provider value={{ state, dispatch }}>{children}</NavCtx.Provider>;
+  return <NavCtx.Provider value={{ state, dispatch, voice }}>{children}</NavCtx.Provider>;
 }

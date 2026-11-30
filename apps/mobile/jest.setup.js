@@ -48,3 +48,6 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   const mock = require('@react-native-async-storage/async-storage/jest');
   return mock;
 });
+
+// Platform TTS: the library's own Jest mock (tests inject a fake Speaker where they care).
+jest.mock('@mhpdev/react-native-speech', () => require('@mhpdev/react-native-speech/jest'));

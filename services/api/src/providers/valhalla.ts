@@ -13,6 +13,9 @@ interface ValhallaManeuver {
   begin_shape_index: number;
   end_shape_index: number;
   street_names?: string[];
+  /** Present (true) when the maneuver's segment uses a toll road / boards a ferry. */
+  toll?: boolean;
+  ferry?: boolean;
 }
 interface ValhallaLeg {
   shape: string;
@@ -21,7 +24,7 @@ interface ValhallaLeg {
 }
 interface ValhallaTrip {
   legs: ValhallaLeg[];
-  summary: { length: number; time: number };
+  summary: { length: number; time: number; has_toll?: boolean; has_ferry?: boolean };
 }
 interface ValhallaError {
   error_code?: number;
@@ -88,19 +91,27 @@ export const mapManeuverType = (code: number): ManeuverType => TYPE_MAP[code] ??
 export interface ValhallaOptions {
   baseUrl: string;
   timeoutMs: number;
-  alternates: number;
+  /** Deployment cap: service_limits.max_alternates in the served valhalla.json. */
+  maxAlternates: number;
   truckCosting: AppConfig['routing']['truckCosting'];
   /** OSM extract date from build-tiles.sh (data-version.json); "not-built" if absent. */
   graphVersion: string;
+  /** Valhalla version the tiles were built with (data-version.json), if known. */
+  engineVersion?: string | null;
   fetchImpl?: typeof fetch;
 }
 
 /** Self-hosted Valhalla (Phase 4). No key and not metered, so it skips meteredCall. */
 export class ValhallaRouting implements RoutingProvider {
-  readonly name = 'valhalla';
+  readonly name = 'valhalla' as const;
+  readonly engine: string;
+  readonly capabilities: RoutingProvider['capabilities'];
   private readonly fetchImpl: typeof fetch;
 
   constructor(private readonly opts: ValhallaOptions) {
+    this.engine = `valhalla ${opts.engineVersion ?? 'unknown'}`;
+    // Every TruckProfile dimension is passed to Valhalla truck costing (see costingOptions).
+    this.capabilities = { maxAlternates: opts.maxAlternates, profileFields: ['height_m', 'weight_kg', 'length_m', 'width_m', 'axle_count', 'hazmat'] };
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
 
@@ -133,7 +144,7 @@ export class ValhallaRouting implements RoutingProvider {
       costing_options: ValhallaRouting.costingOptions(req.profile, this.opts.truckCosting),
       units: 'kilometers',
       language: 'en-US',
-      ...(this.opts.alternates > 0 ? { alternates: this.opts.alternates } : {}),
+      ...(Math.min(req.alternates, this.opts.maxAlternates) > 0 ? { alternates: Math.min(req.alternates, this.opts.maxAlternates) } : {}),
     };
 
     let res: Response;
@@ -179,12 +190,22 @@ export class ValhallaRouting implements RoutingProvider {
           duration_s: m.time,
           location: { lng: pt[0], lat: pt[1] },
           street_names: m.street_names ?? [],
+          toll: m.toll === true,
+          ferry: m.ferry === true,
           begin_shape_index: offset + m.begin_shape_index,
           end_shape_index: offset + m.end_shape_index,
         });
       }
     }
-    return { geometry, maneuvers, distance_m: trip.summary.length * 1000, duration_s: trip.summary.time, graph_version: this.opts.graphVersion };
+    return {
+      geometry,
+      maneuvers,
+      distance_m: trip.summary.length * 1000,
+      duration_s: trip.summary.time,
+      has_toll: trip.summary.has_toll === true || maneuvers.some((m) => m.toll),
+      has_ferry: trip.summary.has_ferry === true || maneuvers.some((m) => m.ferry),
+      graph_version: this.opts.graphVersion,
+    };
   }
 
   async status(): Promise<{ up: boolean; graphVersion: string | null }> {

@@ -49,7 +49,7 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
 
   return {
     config,
-    providers: createProviders(config, env, { routingGraphVersion: data.routingGraphVersion }),
+    providers: createProviders(config, env, { routingGraphVersion: data.routingGraphVersion, routingEngineVersion: data.routingEngineVersion }),
     cache,
     meter: new Meter(config.budgets),
     repo,

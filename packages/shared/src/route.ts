@@ -43,6 +43,10 @@ export const ManeuverSchema = z.object({
   /** Indices into Route.geometry where this maneuver begins / ends (progress tracking). */
   begin_shape_index: z.number().int().nonnegative(),
   end_shape_index: z.number().int().nonnegative(),
+  /** This segment (from this maneuver to the next) includes a toll road. */
+  toll: z.boolean(),
+  /** This segment is (or boards) a ferry. */
+  ferry: z.boolean(),
 });
 export type Maneuver = z.infer<typeof ManeuverSchema>;
 
@@ -55,6 +59,8 @@ export const EngineRouteSchema = z.object({
   maneuvers: z.array(ManeuverSchema).min(1),
   distance_m: z.number().nonnegative(),
   duration_s: z.number().nonnegative(),
+  has_toll: z.boolean(),
+  has_ferry: z.boolean(),
   /** OSM extract date of the graph that produced it. */
   graph_version: z.string().min(1),
 });
@@ -75,6 +81,11 @@ export const RouteRequestSchema = z
     truck_profile_id: IdSchema,
     departure_time: IsoDateTimeSchema,
     include_tolls: z.boolean().default(false),
+    /**
+     * Why the device is asking. A reroute is a NEW route: it is computed and safety-validated
+     * exactly like an initial route — never an exception to the checks.
+     */
+    reason: z.enum(['initial', 'reroute']).default('initial'),
   })
   .strict()
   .refine((r) => (r.destination_facility_id === undefined) !== (r.destination_coords === undefined), {
@@ -102,6 +113,10 @@ export type SafetyResult = z.infer<typeof SafetyResultSchema>;
 export const DataVersionsSchema = ProfileRefSchema.extend({
   /** OSM extract date the routing graph was built from. */
   routing_graph: z.string().min(1),
+  /** Graph region, e.g. "nynj-metro". */
+  routing_region: z.string().min(1),
+  /** Engine + version that computed the route, e.g. "valhalla 3.9.1". */
+  routing_engine: z.string().min(1),
   restrictions: z.string().min(1),
   rights_registry: z.string().min(1),
 });
@@ -116,6 +131,10 @@ export const RouteSchema = z.object({
   maneuvers: z.array(ManeuverSchema).min(1),
   distance_m: z.number().nonnegative(),
   duration_s: z.number().nonnegative(),
+  has_toll: z.boolean(),
+  has_ferry: z.boolean(),
+  /** Position in the engine's answer: 0 = the engine's primary, 1.. = its alternates. */
+  candidate_index: z.number().int().nonnegative(),
   departure_time: IsoDateTimeSchema,
   /** Set when tolls were requested; fetch via the tolls API. */
   toll_estimate_id: IdSchema.nullable(),
@@ -126,10 +145,12 @@ export const RouteSchema = z.object({
 export type Route = z.infer<typeof RouteSchema>;
 
 export const RouteResponseSchema = z.object({
-  /** Only routes whose safety_result is not FAIL. */
+  /** Only routes whose safety_result is not FAIL, in engine order (best first). */
   routes: z.array(RouteSchema),
   /** Routes the safety layer refused, with why — never offered for navigation. */
-  rejected: z.array(z.object({ route_id: IdSchema, safety_result: SafetyResultSchema })),
+  rejected: z.array(z.object({ route_id: IdSchema, candidate_index: z.number().int().nonnegative(), safety_result: SafetyResultSchema })),
+  /** True when the engine's primary was rejected and an alternate was promoted to routes[0]. */
+  primary_rejected: z.boolean(),
 });
 export type RouteResponse = z.infer<typeof RouteResponseSchema>;
 
@@ -144,6 +165,6 @@ export type SafetyValidateRequest = z.infer<typeof SafetyValidateRequestSchema>;
 
 export const SafetyValidateResponseSchema = z.object({
   safety_result: SafetyResultSchema,
-  data_versions: DataVersionsSchema.omit({ routing_graph: true }),
+  data_versions: DataVersionsSchema.omit({ routing_graph: true, routing_region: true, routing_engine: true }),
 });
 export type SafetyValidateResponse = z.infer<typeof SafetyValidateResponseSchema>;

@@ -48,7 +48,8 @@ export const configSchema = z.object({
     publicBaseUrl: z.string().url(),
   }),
   providers: z.object({
-    routing: z.enum(['mock', 'valhalla']),
+    /** Routing engine adapter (see providers/index.ts). 'graphhopper' is the documented fallback — not built yet. */
+    routing: z.enum(['mock', 'valhalla', 'graphhopper']),
     tolls: z.enum(['mock', 'tollsmart']),
     traffic: z.enum(['mock', 'ny511']),
     cameras: z.enum(['mock', 'ny511']),
@@ -107,10 +108,14 @@ export const configSchema = z.object({
   routing: z.object({
     timeoutMs: positiveInt,
     defaultValhallaUrl: z.string().url(),
+    /** Origins/destinations are rounded to this many decimals for the route cache key (5 ≈ 1 m: "identical" requests). */
+    cacheCoordDecimals: z.number().int().min(3).max(7),
     /** Departure times within the same bucket share cached routes. */
     departureBucketSeconds: positiveInt,
     /** Extra alternative routes to request (each is safety-validated independently). */
     alternates: z.number().int().min(0).max(3),
+    /** Engine-side cap (Valhalla service_limits.max_alternates, set in services/routing/valhalla-overrides.json). */
+    engineMaxAlternates: z.number().int().min(0).max(3),
     /** Valhalla truck costing preferences, 0 (avoid) .. 1 (prefer). Hard limits come from the TruckProfile. */
     truckCosting: z.object({
       useHighways: z.number().min(0).max(1),

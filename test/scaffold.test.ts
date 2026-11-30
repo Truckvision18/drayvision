@@ -100,7 +100,7 @@ describe('data directories validate against the shared schemas', () => {
 });
 
 describe('mobile never calls a metered provider directly', () => {
-  const forbidden = [/api\.maptiler\.com/i, /maps\.googleapis\.com/i, /tollsmart/i, /511ny\.org/i, /MAPTILER_KEY|GOOGLE_MAPS_API_KEY|NY511_API_KEY|TOLLSMART_API_KEY/];
+  const forbidden = [/valhalla|graphhopper|:8002\b|:8989\b/i, /api\.maptiler\.com/i, /maps\.googleapis\.com/i, /tollsmart/i, /511ny\.org/i, /MAPTILER_KEY|GOOGLE_MAPS_API_KEY|NY511_API_KEY|TOLLSMART_API_KEY/];
   const files = walk(join(root, 'apps/mobile/src')).filter((f) => /\.(ts|tsx|js|json)$/.test(f));
 
   it('has source files to check', () => expect(files.length).toBeGreaterThan(0));

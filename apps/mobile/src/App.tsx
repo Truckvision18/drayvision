@@ -5,9 +5,11 @@ import { ApiProvider } from './api/ApiContext';
 import { api as defaultApi, type DrayVisionApi } from './api/client';
 import {
   LocationProvider,
+  useLocation,
   type LocationSource,
 } from './location/LocationContext';
 import { NavProvider, useNav } from './navigation/NavContext';
+import type { Speaker } from './navigation/voice';
 import { MapLayersProvider } from './map/MapLayersContext';
 import { TileConfigProvider } from './map/TileConfigContext';
 import {
@@ -43,8 +45,10 @@ export default function App({
   api = defaultApi,
   locationSource,
   store,
+  speaker,
 }: {
   api?: DrayVisionApi;
+  speaker?: Speaker;
   locationSource?: LocationSource;
   store?: KeyValueStore;
 } = {}) {
@@ -58,7 +62,7 @@ export default function App({
           <ProfileProvider api={api} store={kv}>
             <TileConfigProvider api={api} store={kv}>
               <MapLayersProvider>
-                <NavProvider api={api}>
+                <NavProvider api={api} {...(speaker ? { speaker } : {})}>
                   <Shell />
                 </NavProvider>
               </MapLayersProvider>
@@ -77,10 +81,17 @@ export default function App({
 function Shell() {
   const [tab, setTab] = useState<TabKey>('plan');
   const { state } = useNav();
+  const { motion } = useLocation();
   useEffect(() => {
     if (state.phase === 'navigating') setTab('navigate');
   }, [state.phase]);
+  // While driving a trip, the app is navigation only: no other tabs (cameras, previews,
+  // facilities, sponsored places, profile editing) until the truck is confirmed parked.
+  const driving =
+    (state.phase === 'navigating' || state.phase === 'rerouting') &&
+    motion !== 'parked';
   const screen = (() => {
+    if (driving) return <NavigateScreen />;
     switch (tab) {
       case 'plan':
         return <PlanScreen onOpenProfiles={() => setTab('settings')} />;
@@ -99,22 +110,26 @@ function Shell() {
       <StatusBar barStyle="light-content" />
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <View style={styles.body}>{screen}</View>
-        <View style={styles.tabs} accessibilityRole="tablist">
-          {TABS.map(t => (
-            <Pressable
-              key={t.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: tab === t.key }}
-              onPress={() => setTab(t.key)}
-              style={styles.tab}
-              testID={`tab-${t.key}`}
-            >
-              <Text style={[styles.tabText, tab === t.key && styles.tabActive]}>
-                {t.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        {driving ? null : (
+          <View style={styles.tabs} accessibilityRole="tablist">
+            {TABS.map(t => (
+              <Pressable
+                key={t.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === t.key }}
+                onPress={() => setTab(t.key)}
+                style={styles.tab}
+                testID={`tab-${t.key}`}
+              >
+                <Text
+                  style={[styles.tabText, tab === t.key && styles.tabActive]}
+                >
+                  {t.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
       </SafeAreaView>
     </>
   );

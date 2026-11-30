@@ -30,3 +30,5 @@ npm-debug.log*
 __pycache__/
 *.pyc
 .venv/
+services/routing/.nynj-it/
+services/routing/extracts/downloads/

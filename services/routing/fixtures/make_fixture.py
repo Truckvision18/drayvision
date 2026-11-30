@@ -39,7 +39,9 @@ def main() -> None:
         for r, row in enumerate(spec["rows"]):
             segments = [(0, 1, {}), (1, 2, row["tags"]), (2, 3, {})]
             for a, b, extra in segments:
-                tags = {**base, **extra, "name": f"{row['id']} {a}-{b}"}
+                # A ferry segment is not a road: it carries only its own tags (route=ferry …).
+                own = extra if (extra is row["tags"] and row.get("replaceBaseTags")) else {**base, **extra}
+                tags = {**own, "name": f"{row['id']} {a}-{b}"}
                 writer.add_way(osmium.osm.mutable.Way(id=way_id, nodes=[node_id(r, a), node_id(r, b)], tags=tags, **meta))
                 way_id += 1
         for c, label in ((0, "west"), (3, "east")):

@@ -19,6 +19,7 @@ const defaults: MobileConfig = {
     defaultLayers: { hazards: true, traffic: true, cameras: false, facilities: true, sponsored: true },
     overlayFetchDebounceMs: 600,
   },
+  voice: { language: 'en-US', rate: 0.5, staleAfterMs: 8_000, maxPending: 3, maxUtteranceMs: 3_000, msPerChar: 90 },
   debug: { mapUsagePanel: true },
   safety: {
     movingSpeedMps: 2.2, // ~5 mph

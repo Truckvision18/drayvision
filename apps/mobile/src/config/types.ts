@@ -22,6 +22,18 @@ export interface MobileConfig {
     /** Wait this long after the map stops moving before fetching overlay data for the new view. */
     overlayFetchDebounceMs: number;
   };
+  /** Voice guidance (platform TTS for the pilot). */
+  voice: {
+    language: string;
+    /** Speech rate (platform scale; 1 = normal). */
+    rate: number;
+    /** A prompt that waited longer than this is dropped, never spoken late. */
+    staleAfterMs: number;
+    maxPending: number;
+    /** If the TTS engine never reports an utterance finished, give up after base + per-char ms. */
+    maxUtteranceMs: number;
+    msPerChar: number;
+  };
   /** Developer / pilot test-day tools. */
   debug: {
     /** Show the map usage panel (sessions / requests vs. the provider dashboard). */

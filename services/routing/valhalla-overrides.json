@@ -1,0 +1,7 @@
+{
+  "_comment": "Merged into the generated valhalla.json by build-tiles.sh (both builders). Versioned so every build serves with the same limits.",
+  "service_limits": {
+    "_comment": "Phase 5 needs up to 3 alternates so it can reject an unsafe primary and promote a safe alternate (Valhalla's default is 2).",
+    "max_alternates": 3
+  }
+}

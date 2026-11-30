@@ -24,7 +24,7 @@ describe('GET /health', () => {
   it('reports degraded when the router is down', async () => {
     const { app } = testApp({
       providers: {
-        routing: { name: 'valhalla', route: async () => [], status: async () => ({ up: false, graphVersion: null }) },
+        routing: { name: 'valhalla', engine: 'valhalla test', capabilities: { maxAlternates: 0, profileFields: [] }, route: async () => [], status: async () => ({ up: false, graphVersion: null }) },
       },
     });
     const body = (await app.inject({ method: 'GET', url: '/health' })).json();

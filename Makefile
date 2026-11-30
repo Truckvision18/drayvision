@@ -2,7 +2,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
 .DEFAULT_GOAL := help
-.PHONY: help setup install env up up-routing down logs ps test test-node test-mobile test-pg typecheck check smoke rights-doc migrate routing-deps tiles routing-it
+.PHONY: help setup install env up up-routing down logs ps test test-node test-mobile test-pg typecheck check smoke rights-doc migrate routing-deps tiles routing-it extract routing-nynj
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -60,6 +60,13 @@ tiles: ## Build Valhalla tiles: make tiles EXTRACT=services/routing/extracts/<re
 
 routing-it: ## Real-Valhalla integration tests on the synthetic network (needs routing-deps)
 	services/routing/it.sh
+
+extract: ## Fetch + clip the dated NY/NJ extract: make extract DATE=YYYY-MM-DD (needs osmium-tool)
+	@test -n "$(DATE)" || { echo "usage: make extract DATE=YYYY-MM-DD"; exit 1; }
+	services/routing/fetch-extract.sh "$(DATE)"
+
+routing-nynj: ## Build (twice, must be identical), serve in Docker and test on the real NY/NJ graph
+	services/routing/nynj-it.sh $(EXTRACT)
 
 rights-doc: ## Regenerate docs/RIGHTS.md from the rights registry
 	npm run rights:doc

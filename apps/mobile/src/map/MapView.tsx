@@ -48,7 +48,9 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(
   const api = apiProp ?? ctxApi;
   const { tileConfig } = useTileConfig();
   const { permission } = useLocation();
-  const { visible } = useMapLayers();
+  const { visible: chosen } = useMapLayers();
+  // Driving view = navigation only: never cameras or sponsored content, whatever the toggles say.
+  const visible = view === 'navigate' ? { ...chosen, cameras: false, sponsored: false } : chosen;
   const [bbox, setBbox] = useState<BBox | null>(null);
   useMapSession(view, api);
   const fetched = useOverlayData(api, bbox, visible);

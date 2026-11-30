@@ -14,6 +14,7 @@
   "dependencies": {
     "@drayvision/shared": "file:../../packages/shared",
     "@maplibre/maplibre-react-native": "^11.5.1",
+    "@mhpdev/react-native-speech": "^1.4.4",
     "@react-native-async-storage/async-storage": "^3.1.1",
     "react": "19.3.0",
     "react-native": "0.88.1",
