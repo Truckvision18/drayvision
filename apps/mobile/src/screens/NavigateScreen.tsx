@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Maneuver } from '@drayvision/shared';
+import { NoSafeRoute } from '../components/NoSafeRoute';
 import { ManeuverBanner } from '../components/ManeuverBanner';
 import { DestinationPin } from '../map/DestinationPin';
 import { MapView } from '../map/MapView';
@@ -20,6 +21,24 @@ export function NavigateScreen() {
   const [showSteps, setShowSteps] = useState(false);
   const [muted, setMuted] = useState(voice.isMuted);
   const route = activeRoute(state);
+
+  if (state.phase === 'no-safe-route' && state.during === 'reroute') {
+    // Every reroute candidate was rejected by the safety layer: nothing is drawn, the reasons are listed.
+    return (
+      <View style={styles.empty} testID="nav-no-safe-route">
+        <NoSafeRoute message={state.message} hazards={state.hazards} />
+        <Text style={styles.muted}>Stay on roads you know are truck-safe.</Text>
+        <View style={styles.errorButtons}>
+          <Pressable accessibilityRole="button" onPress={() => dispatch({ type: 'PLAN' })} style={styles.retry} testID="nav-retry">
+            <Text style={styles.endText}>Try again</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => dispatch({ type: 'CANCEL' })} style={styles.end} testID="end-trip">
+            <Text style={styles.endText}>End</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   if (state.phase === 'error' && state.destination) {
     // Mid-trip failure (e.g. every reroute candidate failed safety): say so here, on the

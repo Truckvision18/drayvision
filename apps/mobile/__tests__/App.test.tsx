@@ -16,13 +16,14 @@ describe('App', () => {
     expect(screen.getByText('Routing as: Volvo + 40ft chassis')).toBeTruthy();
   });
 
-  it('switches between the five screens', async () => {
+  it('switches between the screens', async () => {
     await boot();
     for (const [tab, id] of [
       ['navigate', 'screen-Navigate'],
       ['kbyg', 'screen-KnowBeforeYouGo'],
       ['facilities', 'screen-Facilities'],
       ['settings', 'screen-Settings'],
+      ['reports', 'reports-locked'], // hazard reports: parked only
       ['plan', 'plan-screen'],
     ] as const) {
       fireEvent.press(screen.getByTestId(`tab-${tab}`));

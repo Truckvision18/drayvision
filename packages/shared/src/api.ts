@@ -18,6 +18,10 @@ export const ApiErrorCodeSchema = z.enum([
   'NOT_IMPLEMENTED',
   'TILE_SOURCE_CHANGED',
   'UPSTREAM_UNAVAILABLE',
+  'SAFETY_LOG_UNAVAILABLE',
+  'DATASET_VERSION_UNAVAILABLE',
+  'REPORT_NOT_PARKED',
+  'REPORT_STATE_CONFLICT',
   'INTERNAL',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;

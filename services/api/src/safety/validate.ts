@@ -1,88 +1,68 @@
-import { cumulativeDistances, projectOntoLine, type CompleteTruckProfile, type Hazard, type LineCoordinates, type SafetyResult } from '@drayvision/shared';
+import { COVERAGE_NOTICE, type Hazard, type LineCoordinates, type SafetyFinding, type SafetyResult } from '@drayvision/shared';
 import type { AppConfig } from '../../config/index.js';
+import type { ActiveDataset } from './dataset.js';
+import { judgeHazard, type TruckDims } from './judge.js';
 
-type Verdict = { outcome: 'clear' } | { outcome: 'warn'; reason: string } | { outcome: 'fail'; reason: string };
-
-/**
- * Judge one hazard for one truck. Fail-safe by construction:
- *  - missing or unknown data never clears a hazard (warn at least);
- *  - a low-confidence record can FAIL a route but can never CLEAR it.
- * All margins / thresholds come from config.safety.
- */
-export function judgeHazard(h: Hazard, p: CompleteTruckProfile, s: AppConfig['safety']): Verdict {
-  const lowConfidence = h.confidence < s.minConfidenceToClear;
-  const clearOrDoubt = (what: string): Verdict =>
-    lowConfidence ? { outcome: 'warn', reason: `${what} (record confidence ${h.confidence} below ${s.minConfidenceToClear})` } : { outcome: 'clear' };
-
-  switch (h.type) {
-    case 'LOW_CLEARANCE': {
-      const clearance = h.value!;
-      const needed = p.height_m + s.clearanceMarginM;
-      if (clearance < needed) return { outcome: 'fail', reason: `clearance ${clearance.toFixed(2)} m < required ${needed.toFixed(2)} m` };
-      if (clearance < needed + s.clearanceWarnBandM) return { outcome: 'warn', reason: `clearance ${clearance.toFixed(2)} m is within the warning band` };
-      return clearOrDoubt(`clearance ${clearance.toFixed(2)} m`);
-    }
-    case 'UNKNOWN_CLEARANCE':
-      return { outcome: 'warn', reason: 'structure with unknown clearance' };
-    case 'WEIGHT_LIMIT': {
-      const gross = p.weight_kg + s.weightMarginKg;
-      if (h.value! < gross) return { outcome: 'fail', reason: `weight limit ${h.value} kg < ${gross} kg` };
-      return clearOrDoubt(`weight limit ${h.value} kg`);
-    }
-    case 'TRUCK_RESTRICTION':
-      switch (h.restriction) {
-        case 'NO_TRUCKS':
-        case 'PARKWAY':
-          return { outcome: 'fail', reason: h.restriction === 'PARKWAY' ? 'parkway (no commercial vehicles)' : 'trucks prohibited' };
-        case 'MAX_LENGTH':
-          return h.value! < p.length_m ? { outcome: 'fail', reason: `length limit ${h.value} m` } : clearOrDoubt(`length limit ${h.value} m`);
-        case 'MAX_WIDTH':
-          return h.value! < p.width_m ? { outcome: 'fail', reason: `width limit ${h.value} m` } : clearOrDoubt(`width limit ${h.value} m`);
-        case 'MAX_AXLES':
-          return h.value! < p.axle_count ? { outcome: 'fail', reason: `axle limit ${h.value}` } : clearOrDoubt(`axle limit ${h.value}`);
-        default:
-          return { outcome: 'fail', reason: 'truck restriction of unknown kind' };
-      }
-    case 'HAZMAT_RESTRICTION': {
-      if (!p.hazmat.carrying) return { outcome: 'clear' };
-      const banned = h.hazmat_classes.length === 0 || p.hazmat.classes.some((c) => h.hazmat_classes.includes(c));
-      return banned ? { outcome: 'fail', reason: `hazmat restricted (${h.hazmat_classes.length ? `classes ${h.hazmat_classes.join(', ')}` : 'all classes'})` } : { outcome: 'clear' };
-    }
-  }
-}
+const findingOf = (h: Hazard, reason: string): SafetyFinding => ({
+  hazard_id: h.id,
+  type: h.type,
+  reason,
+  source: {
+    source_id: h.provenance.source_id,
+    source_name: h.provenance.source_name,
+    source_date: h.provenance.source_date,
+    dataset_version: h.provenance.dataset_version,
+    source_record_id: h.provenance.source_record_id,
+  },
+});
 
 /**
- * Phase 5 route validation layer. Independent of the routing engine: every route is re-checked
- * against our verified restriction dataset before it is offered as navigable.
+ * validate(route, truck_profile) -> SafetyResult — the Phase 5 safety layer.
+ *
+ * Independent of the routing engine: every segment of the route is checked against the
+ * restriction dataset (clearance vs height + margin, weight limits, truck prohibitions, hazmat).
+ * Exactly three outcomes: PASS, PASS_WITH_WARNINGS, REJECT (any CRITICAL finding).
+ *
+ * A PASS means "no record in this dataset version affects this truck" — NOT "this road is safe":
+ * absence of a record is not evidence of safety (result.notice says so on every result).
  */
 export function validateRoute(
   geometry: LineCoordinates,
-  profile: CompleteTruckProfile,
-  restrictions: readonly Hazard[],
+  profile: TruckDims,
+  dataset: ActiveDataset,
   safety: AppConfig['safety'],
-  now: Date = new Date(),
+  now: Date,
+  validationId: string,
 ): SafetyResult {
-  const cumulative = cumulativeDistances(geometry);
-  const hazards: Hazard[] = [];
-  const violations: SafetyResult['violations'] = [];
-  const warnings: SafetyResult['warnings'] = [];
-
-  for (const h of restrictions) {
-    if (h.resolved) continue; // retired record (e.g. bridge replaced)
-    const { distanceM, alongM } = projectOntoLine(h.location, geometry, { cumulative });
-    if (distanceM > safety.hazardMatchRadiusM) continue;
-    const v = judgeHazard(h, profile, safety);
-    hazards.push({ ...h, distance_along_route_m: alongM, resolved: v.outcome === 'clear' });
-    if (v.outcome === 'fail') violations.push({ hazard_id: h.id, reason: v.reason });
-    if (v.outcome === 'warn') warnings.push({ hazard_id: h.id, reason: v.reason });
+  const hazards: SafetyResult['hazards'] = [];
+  const violations: SafetyFinding[] = [];
+  const warnings: SafetyFinding[] = [];
+  for (const m of dataset.index.match(geometry)) {
+    const j = judgeHazard(m.hazard, profile, safety, now);
+    hazards.push({ hazard: m.hazard, distance_along_route_m: m.alongM, verdict: j.verdict, reason: j.reason });
+    if (j.verdict === 'CRITICAL') violations.push(findingOf(m.hazard, j.reason));
+    if (j.verdict === 'WARNING') warnings.push(findingOf(m.hazard, j.reason));
   }
-
-  hazards.sort((a, b) => (a.distance_along_route_m ?? 0) - (b.distance_along_route_m ?? 0));
   return {
-    status: violations.length > 0 ? 'FAIL' : warnings.length > 0 ? 'WARN' : 'PASS',
+    status: violations.length > 0 ? 'REJECT' : warnings.length > 0 ? 'PASS_WITH_WARNINGS' : 'PASS',
+    validation_id: validationId,
     hazards,
     violations,
     warnings,
+    restrictions_version: dataset.version,
+    notice: COVERAGE_NOTICE,
     validated_at: now.toISOString(),
   };
+}
+
+/** Do two results carry the same decision? (Replay check: status + findings, not timestamps.) */
+export function sameDecision(a: SafetyResult, b: SafetyResult): boolean {
+  const key = (r: SafetyResult) =>
+    JSON.stringify({
+      s: r.status,
+      v: r.violations.map((f) => [f.hazard_id, f.reason]),
+      w: r.warnings.map((f) => [f.hazard_id, f.reason]),
+      d: r.restrictions_version,
+    });
+  return key(a) === key(b);
 }

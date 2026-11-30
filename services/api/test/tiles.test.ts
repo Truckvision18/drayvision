@@ -238,11 +238,11 @@ describe('style + layers', () => {
     expect(JSON.parse(out)).toEqual({ a: 'http://api/tiles/maptiler/proxy/tiles/v3/tiles.json', b: 'http://api/tiles/maptiler/proxy/x.pbf?lang=en' });
   });
 
-  it('GET /restrictions returns unresolved verified records in the bbox (hazards layer)', async () => {
+  it('GET /restrictions returns active (not retired) verified records in the bbox (hazards layer)', async () => {
     const { app } = testApp({
       restrictions: [
         hazard({ id: 'in', type: 'LOW_CLEARANCE', value: 3.9, location: { lng: -74, lat: 40.7 } }),
-        hazard({ id: 'retired', type: 'LOW_CLEARANCE', value: 3.9, location: { lng: -74, lat: 40.7 }, resolved: true }),
+        hazard({ id: 'retired', type: 'LOW_CLEARANCE', value: 3.9, location: { lng: -74, lat: 40.7 }, retired: true }),
         hazard({ id: 'out', type: 'LOW_CLEARANCE', value: 3.9, location: { lng: 0, lat: 0 } }),
       ],
     });

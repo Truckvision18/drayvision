@@ -149,8 +149,8 @@ describe('profile versioning invalidates cached routes', () => {
   });
 
   it('an edit that makes the old route unsafe is caught, not served from cache', async () => {
-    // Bridge at 4.5 m. A 4.11 m box needs 4.26 m → offered (inside the warning band, so WARN).
-    // After the edit to a 4.5 m box it needs 4.65 m → FAIL. The cached v1 route must not be reused.
+    // Bridge at 4.5 m. A 4.11 m box needs 4.26 m → offered (inside the warning band: PASS_WITH_WARNINGS).
+    // After the edit to a 4.5 m box it needs 4.65 m → REJECT. The cached v1 route must not be reused.
     const bridge = hazard({ id: 'b', type: 'LOW_CLEARANCE', value: 4.5, location: { lng: -74.0, lat: 40.705 } });
     const { app } = testApp({ restrictions: [bridge] });
     const p = await createProfile(app);
@@ -158,7 +158,7 @@ describe('profile versioning invalidates cached routes', () => {
     await app.inject({ method: 'PATCH', url: `/profiles/${p.id}`, headers: auth(), payload: { expected_version: 1, height_m: 4.5 } });
     const after = (await routeReq(app, { truck_profile_id: p.id })).json();
     expect(after.routes).toHaveLength(0);
-    expect(after.rejected[0].safety_result.status).toBe('FAIL');
+    expect(after.rejected[0].safety_result.status).toBe('REJECT');
   });
 
   it('toll estimates are keyed by profile version too', async () => {
@@ -198,7 +198,7 @@ describe('tolls and safety require a complete profile too', () => {
     expect(bad.json().error).toBe('PROFILE_INCOMPLETE');
     const p = await createProfile(app);
     const ok = (await app.inject({ method: 'POST', url: '/safety/validate', headers: auth(), payload: { geometry, truck_profile_id: p.id } })).json();
-    expect(ok).toMatchObject({ safety_result: { status: 'FAIL' }, data_versions: { truck_profile_id: p.id, truck_profile_version: 1 } });
+    expect(ok).toMatchObject({ safety_result: { status: 'REJECT' }, data_versions: { truck_profile_id: p.id, truck_profile_version: 1 } });
   });
 });
 

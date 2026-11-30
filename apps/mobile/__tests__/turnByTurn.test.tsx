@@ -5,7 +5,7 @@ import App from '../src/App';
 import { displayable } from '../src/navigation/NavContext';
 import { VoiceQueue, type Speaker } from '../src/navigation/voice';
 import { fakeApi, memoryStore } from './fakeApi';
-import { lRoute, north, profile } from './fixtures';
+import { lRoute, north, profile, response } from './fixtures';
 import { fakeGps, longPress } from './harness';
 
 /** A speaker that records what was said and finishes instantly (or on demand). */
@@ -84,7 +84,7 @@ async function startTrip(opts: { reroute?: (n: number) => Route[] } = {}) {
   if (opts.reroute) {
     server.route.mockImplementation(async () => {
       calls += 1;
-      return { routes: calls === 1 ? [lRoute('route-1')] : opts.reroute!(calls), rejected: [], primary_rejected: false };
+      return response(...(calls === 1 ? [lRoute('route-1')] : opts.reroute!(calls)));
     });
   }
   const voice = recordingSpeaker();
@@ -151,7 +151,7 @@ describe('rerouting: a reroute is a new route, validated before display', () => 
   const goOffRoute = async (gps: ReturnType<typeof fakeGps>) => {
     for (let i = 0; i < 6; i++) await gps.push(0.002, north(300));
   };
-  const reroutedFrom = (id: string, status: 'PASS' | 'FAIL', candidate = 0) =>
+  const reroutedFrom = (id: string, status: 'PASS' | 'REJECT', candidate = 0) =>
     RouteSchema.parse({ ...lRoute(id, status), candidate_index: candidate, maneuvers: lRoute(id).maneuvers.map((m, i) => (i === 1 ? { ...m, instruction: `Rerouted via ${id}` } : m)) });
 
   it('asks OUR API with reason "reroute" from the current position — never the device cache', async () => {
@@ -168,9 +168,9 @@ describe('rerouting: a reroute is a new route, validated before display', () => 
   });
 
   it('never displays a reroute that failed validation (even if a buggy server returned it)', async () => {
-    const { gps } = await startTrip({ reroute: () => [reroutedFrom('unsafe', 'FAIL')] });
+    const { gps } = await startTrip({ reroute: () => [reroutedFrom('unsafe', 'REJECT')] });
     await goOffRoute(gps);
-    await waitFor(() => screen.getByText(/No truck-safe route found|Reroute failed safety validation/));
+    await waitFor(() => screen.getByTestId('nav-no-safe-route'));
     expect(screen.queryByText('Rerouted via unsafe')).toBeNull();
   });
 
@@ -179,7 +179,7 @@ describe('rerouting: a reroute is a new route, validated before display', () => 
     expect(displayable([stale], { id: 'truck-1', version: 1 })).toEqual([]);
     const { gps } = await startTrip({ reroute: () => [stale] });
     await goOffRoute(gps);
-    await waitFor(() => screen.getByText(/Reroute failed safety validation/));
+    await waitFor(() => screen.getByTestId('nav-no-safe-route'));
     expect(screen.queryByText('Rerouted via stale')).toBeNull();
   });
 

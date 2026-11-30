@@ -5,8 +5,6 @@ import {
   SafetyResultSchema,
   primaryEntrance,
   RouteRequestSchema,
-  RouteResponseSchema,
-  SafetyValidateRequestSchema,
   TollEstimateSchema,
   TollRequestSchema,
   type CompleteTruckProfile,
@@ -14,7 +12,6 @@ import {
   type LngLat,
   type Route,
   type RouteResponse,
-  type SafetyValidateResponse,
   type TollEstimate,
 } from '@drayvision/shared';
 import type { FastifyInstance } from 'fastify';
@@ -25,7 +22,8 @@ import type { AppContext } from '../context.js';
 import { HttpError, NotFoundError } from '../errors.js';
 import { requireCompleteProfile } from '../profiles/guard.js';
 import { RIGHTS_REGISTRY_VERSION } from '../rights/registry.js';
-import { validateRoute } from '../safety/validate.js';
+import { selectRoutes } from '../safety/select.js';
+import { validateAndLog } from '../safety/service.js';
 import { parseBody } from './schemas.js';
 
 /** Profile fields that change what the engine, the safety layer or toll pricing does. */
@@ -98,21 +96,28 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
     return estimate;
   }
 
-  /** Engine candidates → safety-validated (Phase 5) → priced. The expensive, shareable part. */
-  async function compute(origin: LngLat, destination: LngLat, profile: CompleteTruckProfile, includeTolls: boolean): Promise<Computed> {
+  /**
+   * Engine candidates → safety-validated (Phase 5, logged) → priced. The expensive, shareable
+   * part. Every candidate — primary or alternate, initial or reroute — is validated; tolls are
+   * only priced for candidates the safety layer did not reject (never pay for a route we won't show).
+   */
+  async function compute(
+    origin: LngLat,
+    destination: LngLat,
+    profile: CompleteTruckProfile,
+    includeTolls: boolean,
+    accountId: string,
+    reason: 'initial' | 'reroute',
+  ): Promise<Computed> {
     const engineRoutes = await providers.routing.route({ origin, destination, profile, alternates: config.routing.alternates });
-    const now = ctx.now();
     const candidates: Computed['candidates'] = [];
-    for (const engine of engineRoutes) {
-      candidates.push({
-        route_id: randomUUID(),
-        engine,
-        // Every candidate — primary, alternate, initial or reroute — goes through the safety layer.
-        safety: validateRoute(engine.geometry, profile, data.restrictions, config.safety, now),
-        toll: includeTolls ? (await tollCore(engine.geometry, profile)).core : null,
-      });
+    for (const [i, engine] of engineRoutes.entries()) {
+      const route_id = randomUUID();
+      const safety = await validateAndLog(ctx, { geometry: engine.geometry, profile, accountId, routeId: route_id, candidateIndex: i, reason });
+      const toll = includeTolls && safety.status !== 'REJECT' ? (await tollCore(engine.geometry, profile)).core : null;
+      candidates.push({ route_id, engine, safety, toll });
     }
-    return { computed_at: now.toISOString(), candidates };
+    return { computed_at: ctx.now().toISOString(), candidates };
   }
 
   /** Cache lookup → in-flight join → compute. Concurrent identical requests share one computation. */
@@ -155,10 +160,10 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
       g: data.routingGraphVersion,
       rg: data.routingRegion,
       e: providers.routing.engine,
-      r: data.restrictionsVersion,
+      r: data.restrictions.current.version,
       rr: RIGHTS_REGISTRY_VERSION,
     })}`;
-    const { computed, fresh } = await computeShared(key, () => compute(origin, dest, profile, body.include_tolls));
+    const { computed, fresh } = await computeShared(key, () => compute(origin, dest, profile, body.include_tolls, accountId, body.reason));
 
     const all: Route[] = [];
     for (const [i, c] of computed.candidates.entries()) {
@@ -182,7 +187,7 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
           routing_graph: c.engine.graph_version,
           routing_region: data.routingRegion,
           routing_engine: providers.routing.engine,
-          restrictions: data.restrictionsVersion,
+          restrictions: c.safety.restrictions_version,
           rights_registry: RIGHTS_REGISTRY_VERSION,
           truck_profile_id: profile.id,
           truck_profile_version: profile.version,
@@ -190,15 +195,21 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
         computed_at: computed.computed_at,
       });
     }
-    // An unsafe primary is rejected and the best safe alternate is promoted — the driver isn't failed outright.
-    const navigable = config.safety.blockOnFail ? all.filter((r) => r.safety_result.status !== 'FAIL') : all;
-    return {
-      routes: navigable,
-      rejected: all
-        .filter((r) => !navigable.includes(r))
-        .map((r) => ({ route_id: r.route_id, candidate_index: r.candidate_index, safety_result: r.safety_result })),
-      primary_rejected: all[0]?.safety_result.status === 'FAIL',
-    };
+    // Phase 5 has veto power: REJECTed candidates are never offered; the first safe alternate is
+    // promoted; if none is safe the driver gets "no verified safe route found" with the hazards.
+    const response = selectRoutes(all, profile);
+    req.log.info(
+      {
+        route_ids: all.map((r) => r.route_id),
+        validation_ids: all.map((r) => r.safety_result.validation_id),
+        statuses: all.map((r) => r.safety_result.status),
+        outcome: response.outcome,
+        restrictions_version: data.restrictions.current.version,
+        reason: body.reason,
+      },
+      'route safety decision',
+    );
+    return response;
   });
 
   // ---- POST /tolls, GET /tolls/:id -----------------------------------------------------------
@@ -215,20 +226,5 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
     const hit = await cache.get(`toll-estimate:${accountId}:${id}`).catch(() => null);
     if (!hit) throw new NotFoundError(`Toll estimate ${id} not found or expired`);
     return TollEstimateSchema.parse(JSON.parse(hit));
-  });
-
-  // ---- POST /safety/validate -----------------------------------------------------------------
-  app.post('/safety/validate', async (req): Promise<SafetyValidateResponse> => {
-    const body = parseBody(SafetyValidateRequestSchema, req.body);
-    const { profile } = await requireCompleteProfile(req, ctx, body.truck_profile_id);
-    return {
-      safety_result: validateRoute(body.geometry as LineCoordinates, profile, data.restrictions, config.safety, ctx.now()),
-      data_versions: {
-        restrictions: data.restrictionsVersion,
-        rights_registry: RIGHTS_REGISTRY_VERSION,
-        truck_profile_id: profile.id,
-        truck_profile_version: profile.version,
-      },
-    };
   });
 }

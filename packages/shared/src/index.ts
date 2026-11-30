@@ -3,6 +3,7 @@ export * from './units.js';
 export * from './geometry.js';
 export * from './truck.js';
 export * from './hazard.js';
+export * from './hazard-report.js';
 export * from './route.js';
 export * from './facility.js';
 export * from './camera.js';

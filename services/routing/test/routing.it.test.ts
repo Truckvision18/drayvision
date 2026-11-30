@@ -153,7 +153,7 @@ describe.skipIf(!URL_)('Valhalla truck routing on the synthetic ladder (real eng
       const body = RouteResponseSchema.parse(res.json());
       expect(body.routes.length).toBeGreaterThan(0);
       for (const r of body.routes) {
-        expect(r.safety_result.status).not.toBe('FAIL');
+        expect(r.safety_result.status).not.toBe('REJECT');
         expect(r.data_versions).toMatchObject({ routing_graph: ladder.snapshotDate, truck_profile_version: 1 });
       }
     });
@@ -165,9 +165,9 @@ describe.skipIf(!URL_)('Valhalla truck routing on the synthetic ladder (real eng
       const body = RouteResponseSchema.parse((await routeFrom(app, west('low-bridge'), east('low-bridge'), { height_m: 3.0 })).json());
       // The engine sends a 3.0 m rig straight under the bridge. 3.0 m + 0.15 m margin = 3.15 m < 3.2 m,
       // which is inside the warning band — so it must NOT pass silently.
-      const direct = body.routes.find((r) => r.safety_result.hazards.some((h) => h.id === 'fx-low-bridge'));
+      const direct = body.routes.find((r) => r.safety_result.hazards.some((h) => h.hazard.id === 'fx-low-bridge'));
       expect(direct).toBeDefined();
-      expect(direct!.safety_result.status).toBe('WARN');
+      expect(direct!.safety_result.status).toBe('PASS_WITH_WARNINGS');
     });
 
     it('answers 422 when a point is off the road network', async () => {

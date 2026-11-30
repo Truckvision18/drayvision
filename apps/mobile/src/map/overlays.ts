@@ -35,12 +35,19 @@ const point = (lng: number, lat: number, properties: Record<string, unknown>): G
   properties,
 });
 
-/** Hazards = the active route's evaluated hazards (resolved for THIS truck or not) + other restrictions in view. */
+/**
+ * Hazards = the active route's judged hazards (CLEAR for THIS truck → grey, otherwise red) +
+ * the other active restriction records in view.
+ */
 export function hazardsGeoJSON(d: OverlayData): FC {
   const onRoute = d.route?.safety_result.hazards ?? [];
-  const seen = new Set(onRoute.map((h) => h.id));
-  const all = [...onRoute, ...d.restrictions.filter((h) => !seen.has(h.id))];
-  return fc(all.map((h) => point(h.location.lng, h.location.lat, { id: h.id, type: h.type, resolved: h.resolved, on_route: seen.has(h.id) })));
+  const seen = new Set(onRoute.map((h) => h.hazard.id));
+  return fc([
+    ...onRoute.map((h) => point(h.hazard.location.lng, h.hazard.location.lat, { id: h.hazard.id, type: h.hazard.type, resolved: h.verdict === 'CLEAR', on_route: true })),
+    ...d.restrictions
+      .filter((h) => !seen.has(h.id) && !h.retired)
+      .map((h) => point(h.location.lng, h.location.lat, { id: h.id, type: h.type, resolved: false, on_route: false })),
+  ]);
 }
 
 export function geoJSONFor(layer: MapLayerId, d: OverlayData): FC {

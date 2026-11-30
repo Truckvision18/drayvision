@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand. Source: services/api/src/rights/registry.ts -->
 <!-- Regenerate with: npm run rights:doc -->
 
-Registry version: `2026-11-06.1`
+Registry version: `2026-11-30.1`
 
 What we may display, cache, proxy and store from each source, and how it must be attributed.
 Pilot and prod refuse to serve any source whose status is not `verified`.
@@ -15,6 +15,8 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 | `tollsmart` TollSmart toll estimates | **unverified** | yes | yes (config TTL) | yes | no | — |
 | `ny511` 511NY traffic events and camera feeds | **unverified** | yes | yes (config TTL) | yes | no | 511NY |
 | `google-imagery` Google street-level / aerial imagery (Know Before You Go previews) | **unverified** | yes | no | no | no | Google |
+| `fhwa-nbi` FHWA National Bridge Inventory (state DOT bridge data) | **unverified** | yes | yes (config TTL) | yes | yes | Source: FHWA National Bridge Inventory |
+| `nycdot-low-bridges` NYC DOT Citywide Low Bridges | **unverified** | yes | yes (config TTL) | yes | yes | Source: NYC DOT |
 | `driver-contributions` Driver-contributed reports (wait times, entrance notes, photos) | **unverified** | yes | yes (config TTL) | yes | yes | — |
 
 ## Details
@@ -58,6 +60,22 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Terms: https://cloud.google.com/maps-platform/terms
 - Verified: not verified
 - Notes: Defaulting to NO caching and NO proxying until terms are reviewed. Google terms historically restrict caching and use alongside non-Google maps — this may block use on a MapLibre base map entirely.
+
+### FHWA National Bridge Inventory (state DOT bridge data) (`fhwa-nbi`)
+
+- Provider: Federal Highway Administration (data submitted by NYSDOT / NJDOT)
+- Data: bridge vertical clearances; load posting / closure status
+- Terms: https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm
+- Verified: not verified
+- Notes: Read 2026-11-30: the NBI download pages state no licence terms. Before download FHWA shows a 23 U.S.C. §409 notice (data compiled for safety purposes is not subject to discovery or admissible as evidence in damages actions). We use it to validate routes and show drivers the restriction. Confirm commercial-use terms with FHWA (NBTIS support) / counsel before marking verified.
+
+### NYC DOT Citywide Low Bridges (`nycdot-low-bridges`)
+
+- Provider: NYC Department of Transportation (via NYC Open Data, dataset rn6h-i66u)
+- Data: low-clearance bridges on limited-access highways
+- Terms: https://data.cityofnewyork.us/d/rn6h-i66u
+- Verified: not verified
+- Notes: Read 2026-11-30: the NYC Open Data metadata lists no licence; NYC.gov terms of use could not be fetched from this environment (HTTP 403). Data dated 2009-07-13. Confirm NYC Open Data terms before marking verified.
 
 ### Driver-contributed reports (wait times, entrance notes, photos) (`driver-contributions`)
 

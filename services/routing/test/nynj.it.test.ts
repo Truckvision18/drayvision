@@ -16,6 +16,8 @@ import { ValhallaRouting } from '../../api/src/providers/valhalla.js';
 import { distanceToLine } from '../../api/src/safety/geometry.js';
 import { auth, createProfile, DEPARTURE, hazard, rig, testApp } from '../../api/test/helpers.js';
 import { routingEngineContract } from '../../api/test/routing-engine.contract.js';
+import { GoldenCorpusSchema } from '../../api/src/safety/golden.js';
+import { loadRestrictionDatasets, RestrictionDatasets } from '../../api/src/safety/dataset.js';
 
 const URL_ = process.env.VALHALLA_NYNJ_URL;
 const DV_FILE = process.env.VALHALLA_NYNJ_DATA_VERSION;
@@ -137,7 +139,32 @@ describe.skipIf(!URL_ || !dataVersion)('NY/NJ metro graph (real Valhalla in Dock
     // route that IS offered avoids the structure.
     expect(body.rejected.some((r) => r.candidate_index === 0)).toBe(true);
     expect(body.primary_rejected).toBe(true);
+    // Either a safe alternate was promoted or nothing is offered — never the rejected primary.
+    expect(body.outcome === 'ROUTES' ? body.routes[0]!.candidate_index > 0 : body.routes.length === 0).toBe(true);
     for (const r of body.routes) expect(distanceToLine(c.restricted_point, r.geometry).distanceM).toBeGreaterThan(15);
+  });
+
+  // Golden corpus, engine cases: through the real NY/NJ engine + the real restriction dataset,
+  // no route offered to the profile may be judged CRITICAL on the named hazards.
+  const golden = GoldenCorpusSchema.parse(JSON.parse(readFileSync(resolve(here, '../../../data/test-routes/corpus.json'), 'utf8')));
+  const odCases = golden.cases.flatMap((c) => (c.kind === 'od' ? c.expect.map((e) => [`${c.id} [${e.profile}]`, c, e] as const) : []));
+  it.each(odCases)('golden (engine): %s', async (_label, c, e) => {
+    const { app, ctx } = api();
+    ctx.data.restrictions = new RestrictionDatasets(loadRestrictionDatasets(resolve(here, '../../../data/restrictions'), ctx.config.safety).current);
+    const p = await createProfile(app, { name: e.profile, ...golden.profiles[e.profile]! });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/route',
+      headers: auth(),
+      payload: { origin: c.origin, destination_coords: c.destination, truck_profile_id: p.id, departure_time: DEPARTURE },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = RouteResponseSchema.parse(res.json());
+    for (const r of body.routes) {
+      expect(r.safety_result.status).not.toBe('REJECT');
+      const critical = r.safety_result.hazards.filter((h) => h.verdict === 'CRITICAL').map((h) => h.hazard.id);
+      for (const id of e.offered_routes_avoid) expect(critical, `route ${r.candidate_index} offered with ${id}`).not.toContain(id);
+    }
   });
 
   it('asks for up to 3 alternates and gets candidates back from the real engine', async () => {

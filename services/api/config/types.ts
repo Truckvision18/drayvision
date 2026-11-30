@@ -88,16 +88,33 @@ export const configSchema = z.object({
   safety: z.object({
     /** Extra vertical clearance demanded above the rig's declared height (metres). */
     clearanceMarginM: z.number().nonnegative(),
+    /** Clearance within this many metres above (height + margin) passes WITH a warning. */
+    clearanceWarnBandM: z.number().nonnegative(),
     /** Extra weight margin applied to gross weight before comparing to posted limits (kg). */
     weightMarginKg: z.number().nonnegative(),
-    /** Distance from route geometry within which a restriction is considered "on route" (metres). */
+    /** Default point-record match radius: a route passing within it of a record's location is affected (metres). */
     hazardMatchRadiusM: z.number().positive(),
-    /** If true, routes that fail validation are never returned as navigable. */
-    blockOnFail: z.boolean(),
-    /** Clearance within this many metres of rig height is a warning, not a pass. */
-    clearanceWarnBandM: z.number().nonnegative(),
-    /** Below this confidence a restriction can still FAIL a route, but can never clear it (→ warning). */
-    minConfidenceToClear: z.number().min(0).max(1),
+    /** Line records (a restricted stretch of road): the route must run ALONG the line to be affected. */
+    lineMatch: z.object({
+      /** Max distance between route and the restricted line (metres). */
+      radiusM: z.number().positive(),
+      /** Sampling step along the restricted line (metres). */
+      sampleStepM: z.number().positive(),
+      /** The route must follow the line for at least min(minCoverageM, minCoverageFraction × line length). */
+      minCoverageM: z.number().positive(),
+      minCoverageFraction: z.number().gt(0).max(1),
+    }),
+    /** Below this confidence a record can REJECT a route but can never clear it (→ warning). */
+    minConfidenceToClear: z.enum(['HIGH', 'MEDIUM', 'LOW']),
+    /** A "fits" verdict resting on source data older than this is a warning ("re-verify"). */
+    staleSourceDays: positiveInt,
+    /** Refuse to start with an empty restriction dataset (pilot / prod): never validate against nothing. */
+    requireRestrictionData: z.boolean(),
+  }),
+  /** Driver hazard reports (Phase 5) — input to the review queue, never live validation. */
+  hazardReports: z.object({
+    /** Reports per account per UTC day (abuse control). */
+    maxPerAccountPerDay: positiveInt,
   }),
   refresh: z.object({
     feeds511Seconds: positiveInt,

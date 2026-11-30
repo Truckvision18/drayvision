@@ -1,6 +1,7 @@
 import { IdSchema, MapSessionStartSchema, type MapUsageResponse, type TileSource } from '@drayvision/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { requireOps } from '../auth.js';
 import type { AppContext } from '../context.js';
 import { HttpError } from '../errors.js';
 import { decideUse } from '../rights/registry.js';
@@ -159,11 +160,7 @@ export function registerTileRoutes(app: FastifyInstance, ctx: AppContext): void 
   });
 
   app.get('/usage/maps', async (req): Promise<MapUsageResponse> => {
-    if (config.environment !== 'dev' && config.environment !== 'test') {
-      const token = ctx.env.OPS_TOKEN;
-      if (!token) throw new HttpError(403, 'UNAUTHENTICATED', 'All-device usage is disabled: set OPS_TOKEN.');
-      if (req.headers['x-ops-token'] !== token) throw new HttpError(401, 'UNAUTHENTICATED', 'x-ops-token required');
-    }
+    requireOps(req, config, ctx.env, 'All-device usage');
     const day = dayOf(req);
     return { device_id: null, days: await mapUsage.day(day, unitCostPerBillable(config)), per_device: await mapUsage.perDevice(day) };
   });
@@ -173,8 +170,10 @@ export function registerTileRoutes(app: FastifyInstance, ctx: AppContext): void 
     const bbox = parseBBox(req.query.bbox, true)!;
     const [w, s, e, n] = bbox;
     return {
-      restrictions: ctx.data.restrictions.filter((h) => !h.resolved && h.location.lng >= w && h.location.lng <= e && h.location.lat >= s && h.location.lat <= n),
-      dataset_version: ctx.data.restrictionsVersion,
+      restrictions: ctx.data.restrictions.current.records.filter(
+        (h) => !h.retired && h.location.lng >= w && h.location.lng <= e && h.location.lat >= s && h.location.lat <= n,
+      ),
+      dataset_version: ctx.data.restrictions.current.version,
     };
   });
 }

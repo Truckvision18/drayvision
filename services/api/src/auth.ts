@@ -20,3 +20,15 @@ export function resolveAccount(req: FastifyRequest, auth: AppConfig['auth']): st
   if (!parsed.success) throw new HttpError(401, 'UNAUTHENTICATED', 'Missing x-account-id header (dev auth).');
   return parsed.data;
 }
+
+/**
+ * Ops-only endpoints (usage across devices, the safety validation log and replay, the hazard
+ * report review queue). Outside dev / test they require OPS_TOKEN via `x-ops-token`; with no
+ * OPS_TOKEN configured they are disabled.
+ */
+export function requireOps(req: FastifyRequest, config: AppConfig, env: NodeJS.ProcessEnv, what: string): void {
+  if (config.environment === 'dev' || config.environment === 'test') return;
+  const token = env.OPS_TOKEN;
+  if (!token) throw new HttpError(403, 'UNAUTHENTICATED', `${what} is disabled: set OPS_TOKEN.`);
+  if (req.headers['x-ops-token'] !== token) throw new HttpError(401, 'UNAUTHENTICATED', 'x-ops-token required');
+}

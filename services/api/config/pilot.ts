@@ -25,6 +25,8 @@ export const pilot: DeepPartial<AppConfig> = {
     monthlyUsd: { total: 2_500 },
   },
   rights: { allowUnverified: false },
+  // Routes are never validated against an empty restriction dataset outside dev/test.
+  safety: { requireRestrictionData: true },
   // Never trust a client-supplied account id outside dev/test.
   auth: { mode: 'token' },
 };

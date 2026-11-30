@@ -1,0 +1,174 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { feetToMetres, type HazardReport, type HazardReportCreate, type HazardReportKind } from '@drayvision/shared';
+import { useApi } from '../api/ApiContext';
+import { ApiError } from '../api/client';
+import { Button, Chip } from '../components/ui';
+import { useLocation } from '../location/LocationContext';
+import { useNav } from '../navigation/NavContext';
+import { activeRoute } from '../navigation/navState';
+import { isAllowed } from '../safety/motionGate';
+import { colors, space, touch } from '../theme';
+
+const KINDS: Array<{ kind: HazardReportKind; label: string }> = [
+  { kind: 'WRONG_CLEARANCE', label: 'Wrong clearance' },
+  { kind: 'MISSING_RESTRICTION', label: 'Missing restriction' },
+  { kind: 'UNSAFE_INSTRUCTION', label: 'Unsafe instruction' },
+];
+
+const STATUS_TEXT: Record<HazardReport['status'], string> = {
+  SUBMITTED: 'Waiting for review',
+  ACCEPTED: 'Verified — goes live with the next safety-data update',
+  REJECTED: 'Not verified',
+  SHIPPED: 'Verified and live',
+};
+
+/**
+ * Driver hazard reports (Phase 5) — from a PARKED truck only. A report is input, not truth: it
+ * goes to a review queue and changes nothing about routing until a reviewer verifies it and it
+ * ships in a new safety-data version. The driver is thanked here when that happens.
+ */
+export function ReportsScreen() {
+  const api = useApi();
+  const { motion, fix } = useLocation();
+  const { state } = useNav();
+  const [kind, setKind] = useState<HazardReportKind>('WRONG_CLEARANCE');
+  const [feet, setFeet] = useState('');
+  const [inches, setInches] = useState('');
+  const [restriction, setRestriction] = useState('');
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
+  const [mine, setMine] = useState<HazardReport[]>([]);
+  const parked = isAllowed('contribute', motion);
+
+  const refresh = useCallback(() => {
+    api.myHazardReports().then(setMine, () => undefined);
+  }, [api]);
+  useEffect(() => {
+    if (parked) refresh();
+  }, [parked, refresh]);
+
+  if (!parked) {
+    return (
+      <View style={styles.locked} testID="reports-locked">
+        <Text style={styles.lockTitle}>Reports are available when you’re parked</Text>
+        <Text style={styles.muted}>Pull over somewhere safe, then tell us what you saw.</Text>
+      </View>
+    );
+  }
+
+  const route = activeRoute(state);
+  const ft = Number(feet);
+  const inch = inches === '' ? 0 : Number(inches);
+  const clearance = feet !== '' && Number.isFinite(ft) && Number.isFinite(inch) && inch >= 0 && inch < 12 && ft > 0 ? feetToMetres(ft + inch / 12) : null;
+  const missing =
+    !fix
+      ? 'Waiting for your location…'
+      : kind === 'WRONG_CLEARANCE' && clearance === null
+        ? 'Enter the clearance on the sign'
+        : kind === 'MISSING_RESTRICTION' && clearance === null && restriction.trim() === ''
+          ? 'Describe the restriction (or enter the posted clearance)'
+          : kind === 'UNSAFE_INSTRUCTION' && !route
+            ? 'An unsafe instruction is reported from a planned or active route'
+            : null;
+
+  async function submit() {
+    if (missing || !fix) return;
+    const progress = state.phase === 'navigating' ? state.progress : null;
+    const input: HazardReportCreate = {
+      kind,
+      location: fix.location,
+      ...(clearance !== null ? { observed_clearance_m: Number(clearance.toFixed(3)) } : {}),
+      ...(restriction.trim() ? { observed_restriction: restriction.trim() } : {}),
+      ...(kind === 'UNSAFE_INSTRUCTION' && route ? { route_id: route.route_id, ...(progress ? { maneuver_index: progress.nextManeuverIndex } : {}) } : {}),
+      note: note.trim(),
+      vehicle_state: 'PARKED',
+    };
+    setSending(true);
+    try {
+      await api.submitHazardReport(input);
+      setOutcome({ ok: true, text: 'Thanks — sent for review. Reports don’t change routing until a reviewer verifies them.' });
+      setFeet('');
+      setInches('');
+      setRestriction('');
+      setNote('');
+      refresh();
+    } catch (e) {
+      setOutcome({ ok: false, text: e instanceof ApiError ? e.message : 'Could not send the report — try again.' });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const shipped = mine.filter((r) => r.status === 'SHIPPED');
+  return (
+    <ScrollView style={styles.fill} contentContainerStyle={styles.content} testID="reports-screen">
+      {shipped.length > 0 ? (
+        <View style={styles.thanks} testID="report-thanks">
+          <Text style={styles.thanksText}>{shipped[0]!.acknowledgement}</Text>
+        </View>
+      ) : null}
+
+      <Text style={styles.h1}>Report a road problem</Text>
+      <View style={styles.kinds}>
+        {KINDS.map((k) => (
+          <Chip key={k.kind} label={k.label} selected={kind === k.kind} onPress={() => setKind(k.kind)} testID={`report-kind-${k.kind}`} />
+        ))}
+      </View>
+
+      {kind !== 'UNSAFE_INSTRUCTION' ? (
+        <View style={styles.row}>
+          <Text style={styles.label}>Posted clearance</Text>
+          <TextInput style={styles.small} keyboardType="number-pad" placeholder="ft" placeholderTextColor={colors.muted} value={feet} onChangeText={setFeet} testID="report-feet" />
+          <TextInput style={styles.small} keyboardType="number-pad" placeholder="in" placeholderTextColor={colors.muted} value={inches} onChangeText={setInches} testID="report-inches" />
+        </View>
+      ) : (
+        <Text style={styles.muted}>{route ? 'About the route you’re on.' : 'Plan or start a route first.'}</Text>
+      )}
+      {kind === 'MISSING_RESTRICTION' ? (
+        <TextInput style={styles.input} placeholder="What does the sign say? (e.g. No trucks over 5 tons)" placeholderTextColor={colors.muted} value={restriction} onChangeText={setRestriction} testID="report-restriction" />
+      ) : null}
+      <TextInput style={styles.input} placeholder="Anything else (optional)" placeholderTextColor={colors.muted} value={note} onChangeText={setNote} testID="report-note" />
+
+      {missing ? <Text style={styles.muted}>{missing}</Text> : null}
+      <Button label={sending ? 'Sending…' : 'Send report'} onPress={() => void submit()} disabled={!!missing || sending} testID="report-submit" />
+      {outcome ? (
+        <Text style={[styles.outcome, { color: outcome.ok ? colors.ok : colors.danger }]} testID="report-outcome">
+          {outcome.text}
+        </Text>
+      ) : null}
+
+      <Text style={styles.h2}>My reports</Text>
+      {mine.length === 0 ? <Text style={styles.muted}>None yet.</Text> : null}
+      {mine.map((r) => (
+        <View key={r.id} style={styles.report} testID={`my-report-${r.status}`}>
+          <Text style={styles.reportTitle}>
+            {KINDS.find((k) => k.kind === r.kind)?.label} · {STATUS_TEXT[r.status]}
+          </Text>
+          {r.acknowledgement ? <Text style={styles.muted}>{r.acknowledgement}</Text> : null}
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: space.md, gap: space.sm },
+  locked: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.lg, backgroundColor: colors.bg },
+  lockTitle: { color: colors.text, fontSize: 20, fontWeight: '700', textAlign: 'center' },
+  h1: { color: colors.text, fontSize: 22, fontWeight: '800' },
+  h2: { color: colors.text, fontSize: 18, fontWeight: '700', marginTop: space.md },
+  kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  label: { color: colors.text, fontSize: 16, flex: 1 },
+  small: { backgroundColor: colors.surface, color: colors.text, fontSize: 18, minHeight: touch.minTarget, width: 72, borderRadius: 10, paddingHorizontal: space.sm },
+  input: { backgroundColor: colors.surface, color: colors.text, fontSize: 16, minHeight: touch.minTarget, borderRadius: 10, paddingHorizontal: space.sm },
+  muted: { color: colors.muted, fontSize: 15 },
+  outcome: { fontSize: 15, fontWeight: '600' },
+  thanks: { backgroundColor: colors.surface, borderLeftWidth: 4, borderLeftColor: colors.ok, padding: space.sm, borderRadius: 8 },
+  thanksText: { color: colors.text, fontSize: 15 },
+  report: { backgroundColor: colors.surface, padding: space.sm, borderRadius: 10 },
+  reportTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
+});

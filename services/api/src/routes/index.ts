@@ -6,6 +6,7 @@ import { NotFoundError } from '../errors.js';
 import { RIGHTS_REGISTRY_VERSION } from '../rights/registry.js';
 import { registerProfileRoutes } from './profiles.js';
 import { registerRoutingRoutes } from './routing.js';
+import { registerSafetyRoutes } from './safety.js';
 import { registerTileRoutes } from './tiles.js';
 import { BadRequestError, parseBBox, parseBody } from './schemas.js';
 
@@ -38,7 +39,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
       environment: config.environment,
       data_versions: {
         routing_graph: routing.graphVersion ?? data.routingGraphVersion,
-        restrictions: data.restrictionsVersion,
+        restrictions: data.restrictions.current.version,
         facilities: data.facilitiesVersion,
         rights_registry: RIGHTS_REGISTRY_VERSION,
       },
@@ -120,4 +121,5 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   registerTileRoutes(app, ctx);
   registerProfileRoutes(app, ctx);
   registerRoutingRoutes(app, ctx);
+  registerSafetyRoutes(app, ctx);
 }

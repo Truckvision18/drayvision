@@ -1,4 +1,12 @@
-import { RouteSchema, TruckProfileSchema, type Route, type RouteResponse, type SafetyStatus, type TruckProfile } from '@drayvision/shared';
+import {
+  COVERAGE_NOTICE,
+  RouteSchema,
+  TruckProfileSchema,
+  type Route,
+  type RouteResponse,
+  type SafetyStatus,
+  type TruckProfile,
+} from '@drayvision/shared';
 
 /** A complete 40' container rig, as the server would return it. Validated against the shared schema. */
 export function profile(over: Partial<TruckProfile> = {}): TruckProfile {
@@ -64,9 +72,12 @@ export function lRoute(id = 'r1', status: SafetyStatus = 'PASS', truck: Pick<Tru
     toll_estimate_id: null,
     safety_result: {
       status,
+      validation_id: `val-${id}`,
       hazards: [],
-      violations: status === 'FAIL' ? [{ hazard_id: 'h', reason: 'fixture' }] : [],
-      warnings: [],
+      violations: status === 'REJECT' ? [finding('h', 'Clearance 12′9″ (3.90 m) is too low for your truck')] : [],
+      warnings: status === 'PASS_WITH_WARNINGS' ? [finding('w', 'Tight clearance: 13′10″ (4.22 m) for your 13′5″ (4.11 m) truck')] : [],
+      restrictions_version: 'rv1',
+      notice: COVERAGE_NOTICE,
       validated_at: '2026-11-06T13:00:00.000Z',
     },
     data_versions: { routing_graph: '2026-11-05', routing_region: 'nynj-metro', routing_engine: 'valhalla 3.9.1', restrictions: 'rv1', rights_registry: 'rr1', truck_profile_id: truck.id, truck_profile_version: truck.version },
@@ -74,7 +85,42 @@ export function lRoute(id = 'r1', status: SafetyStatus = 'PASS', truck: Pick<Tru
   });
 }
 
-export const response = (...routes: Route[]): RouteResponse => ({ routes, rejected: [], primary_rejected: false });
+const finding = (hazard_id: string, reason: string) => ({
+  hazard_id,
+  type: 'LOW_CLEARANCE' as const,
+  reason,
+  source: { source_id: 'fhwa-nbi-nj', source_name: 'FHWA National Bridge Inventory (NJDOT submission)', source_date: '2024-06-01', dataset_version: 'NBI 2025', source_record_id: '0206179' },
+});
+
+export const response = (...routes: Route[]): RouteResponse => ({
+  outcome: routes.length > 0 ? 'ROUTES' : 'NO_VERIFIED_SAFE_ROUTE',
+  routes,
+  rejected: [],
+  primary_rejected: false,
+  blocking_hazards: [],
+  message: null,
+});
+
+/** The server's NO_VERIFIED_SAFE_ROUTE answer: nothing offered, the blocking hazards listed. */
+export const refusal = (): RouteResponse => ({
+  outcome: 'NO_VERIFIED_SAFE_ROUTE',
+  routes: [],
+  rejected: [{ route_id: 'rej-0', candidate_index: 0, safety_result: lRoute('rej-0', 'REJECT').safety_result }],
+  primary_rejected: true,
+  blocking_hazards: [
+    {
+      hazard_id: 'nbi-nj-0206179-under',
+      type: 'LOW_CLEARANCE',
+      description: 'NJ 4 over GRAND AVE. (NJ 93 CR501): clearance under the structure',
+      reason: 'Clearance 13′10″ (4.22 m) is too low for your 13′5″ (4.11 m) truck (needs 13′11″ (4.26 m) with margin)',
+      location: { lng: -73.981089, lat: 40.8789 },
+      source_name: 'FHWA National Bridge Inventory (NJDOT submission)',
+      source_date: '2024-06-01',
+      candidate_indexes: [0],
+    },
+  ],
+  message: 'No verified safe route found for your 13′5″ (4.11 m) truck. All 1 route the router proposed crosses a restriction listed below. DrayVision will not show a route it could not verify.',
+});
 
 /** Latitude offset for N metres north (≈ 111.2 km per degree). */
 export const north = (m: number): number => m / 111_195;

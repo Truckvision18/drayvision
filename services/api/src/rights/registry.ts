@@ -31,7 +31,7 @@ export interface RightsEntry {
   notes: string;
 }
 
-export const RIGHTS_REGISTRY_VERSION = '2026-11-06.1';
+export const RIGHTS_REGISTRY_VERSION = '2026-11-30.1';
 
 export const rightsRegistry: readonly RightsEntry[] = [
   {
@@ -115,6 +115,38 @@ export const rightsRegistry: readonly RightsEntry[] = [
     termsUrl: 'https://cloud.google.com/maps-platform/terms',
     notes:
       'Defaulting to NO caching and NO proxying until terms are reviewed. Google terms historically restrict caching and use alongside non-Google maps — this may block use on a MapLibre base map entirely.',
+  },
+  {
+    id: 'fhwa-nbi',
+    name: 'FHWA National Bridge Inventory (state DOT bridge data)',
+    provider: 'Federal Highway Administration (data submitted by NYSDOT / NJDOT)',
+    dataTypes: ['bridge vertical clearances', 'load posting / closure status'],
+    status: 'unverified',
+    mayDisplay: true,
+    mayCache: true,
+    maxCacheTtlSeconds: null,
+    mayProxy: true,
+    mayStoreDerived: true,
+    attribution: 'Source: FHWA National Bridge Inventory',
+    termsUrl: 'https://www.fhwa.dot.gov/bridge/nbi/ascii.cfm',
+    notes:
+      'Read 2026-11-30: the NBI download pages state no licence terms. Before download FHWA shows a 23 U.S.C. §409 notice (data compiled for safety purposes is not subject to discovery or admissible as evidence in damages actions). We use it to validate routes and show drivers the restriction. Confirm commercial-use terms with FHWA (NBTIS support) / counsel before marking verified.',
+  },
+  {
+    id: 'nycdot-low-bridges',
+    name: 'NYC DOT Citywide Low Bridges',
+    provider: 'NYC Department of Transportation (via NYC Open Data, dataset rn6h-i66u)',
+    dataTypes: ['low-clearance bridges on limited-access highways'],
+    status: 'unverified',
+    mayDisplay: true,
+    mayCache: true,
+    maxCacheTtlSeconds: null,
+    mayProxy: true,
+    mayStoreDerived: true,
+    attribution: 'Source: NYC DOT',
+    termsUrl: 'https://data.cityofnewyork.us/d/rn6h-i66u',
+    notes:
+      'Read 2026-11-30: the NYC Open Data metadata lists no licence; NYC.gov terms of use could not be fetched from this environment (HTTP 403). Data dated 2009-07-13. Confirm NYC Open Data terms before marking verified.',
   },
   {
     id: 'driver-contributions',

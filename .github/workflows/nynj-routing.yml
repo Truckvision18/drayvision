@@ -1,0 +1,33 @@
+name: nynj-routing
+
+# Real-engine acceptance on the NY/NJ graph: fetch the dated extract, build the Valhalla tiles
+# twice (must be byte-identical), serve them in Docker, then run the routing tests and the
+# golden corpus's engine (origin → destination) cases. Manual until the first extract manifest
+# (services/routing/manifests/nynj-metro-<date>.json) is committed; then add push triggers on
+# services/routing/**, services/api/src/safety/**, data/restrictions/** and data/test-routes/**.
+on:
+  workflow_dispatch:
+    inputs:
+      extract_date:
+        description: Geofabrik extract date (YYYY-MM-DD) to build from
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  nynj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -b packages/shared services/api
+      - run: sudo apt-get update && sudo apt-get install -y osmium-tool
+      - run: python3 -m pip install -r services/routing/requirements.txt
+      - run: make extract DATE=${{ inputs.extract_date }}
+      - run: make routing-nynj

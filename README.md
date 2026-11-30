@@ -23,8 +23,10 @@ docs/                 RIGHTS.md (generated) and COSTS.md (verified figures only)
      The config is validated with zod at boot.
    - Mobile: `apps/mobile/src/config/`.
 3. **Every route is safety-validated** against our verified restriction data
-   (`services/api/src/safety`), independently of the routing engine. Routes that fail
-   validation are never offered as navigable.
+   (`services/api/src/safety`), independently of the routing engine. The order of authority is
+   Safety Validation > Routing Engine > Map Display. A `REJECT`ed route is never offered, not
+   even with a warning. Restriction data is incomplete, and **absence of a restriction record is
+   not evidence that a road is safe**. See `docs/SAFETY.md`.
 4. **Rights before display.** Each data source has an entry in the rights registry. Pilot and
    prod refuse sources that are still unverified. `docs/RIGHTS.md` is generated from the
    registry.
@@ -107,7 +109,11 @@ Public: `/health`, `/meter`, `/traffic?bbox=`, `/cameras?bbox=`, `/cameras/:id/i
 `/tiles/style.json`, `/tiles/proxy/*`.
 
 Per account (see [Truck profiles](#truck-profiles)): `/profiles…`, `POST /route`,
-`POST /tolls`, `GET /tolls/:id`, `POST /safety/validate`.
+`POST /tolls`, `GET /tolls/:id`, `POST /safety/validate`, `POST /hazard-reports` (parked only),
+`GET /hazard-reports/mine`.
+
+Ops (need `x-ops-token` outside dev/test): `GET /usage/maps`, `POST /safety/replay`,
+`GET /safety/validations?route_id=`, `GET|POST /review/hazard-reports…`.
 
 Every request and response body is defined once in `packages/shared` as a zod schema, and the
 TypeScript types are derived from it. Every error is `{ error: CODE, message }` (`ApiErrorSchema`).
@@ -120,8 +126,12 @@ return `501` until their phase lands. MapTiler (tiles) and Valhalla (routing) ar
 `POST /route` takes a `RouteRequest`: `origin`, either `destination_facility_id` or
 `destination_coords`, `truck_profile_id` and `departure_time`. A facility destination is
 routed to its **primary truck entrance**. A facility with no entrance on file is refused rather
-than routed to its street address. The response is `{ routes, rejected }`:
-- `routes` holds only routes that passed safety validation.
+than routed to its street address. The response is
+`{ outcome, routes, rejected, primary_rejected, blocking_hazards, message }`:
+- `routes` holds only routes that passed safety validation (`PASS` / `PASS_WITH_WARNINGS`).
+  When the engine's primary is rejected, the first safe alternate is promoted.
+- `outcome: NO_VERIFIED_SAFE_ROUTE` means every candidate was rejected: `routes` is empty, and
+  `blocking_hazards` lists why, with sources.
 - Each route records `data_versions`: graph, restrictions, rights registry, and the exact
   `truck_profile_id` and `truck_profile_version` it was computed for.
 
@@ -232,6 +242,32 @@ as inches typed into a metres field.
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
 
+## Phase 5: verified road data and route safety validation
+
+- **Data:** `data/restrictions`, built by `scripts/restrictions.ts` from official sources in
+  priority order:
+  - FHWA NBI (NYSDOT / NJDOT bridge inventory);
+  - NYC DOT Citywide Low Bridges;
+  - reviewed driver reports;
+  - OSM tags.
+
+  Every record carries provenance and a confidence level. Versions are immutable and
+  reproducible, and old ones stay on disk for replay. The current version has 3,483 records.
+- **Validation:** `PASS`, `PASS_WITH_WARNINGS` or `REJECT`:
+  - unknown clearance or an unknown posted weight is `REJECT`;
+  - alternates are tried in order, then `NO_VERIFIED_SAFE_ROUTE` with the hazards listed;
+  - every validation is logged with its dataset version and replayable (`POST /safety/replay`).
+- **Release gate:** `make golden` runs the golden corpus (100%), the fuzz test, and the safety
+  and replay tests. It is CI job `safety-gate`.
+- **Driver reports:** filed from a parked truck only. They go to a review queue and change
+  validation only when they ship in a new dataset version; the reporter is then acknowledged in
+  the app's Reports tab.
+- **Biggest limitation:** state DOT and NYC points have no road geometry, so matching is
+  direction-agnostic and over-rejects, for example a truck on a bridge deck above a low
+  underpass. Conflating structures with OSM road geometry fixes this; it's blocked on the OSM
+  extract download.
+- Full details: `docs/SAFETY.md`.
+
 ## Phase 4: routing and turn-by-turn
 
 - **Engine:** self-hosted Valhalla 3.9.1 with reproducible, dated tile builds, either through
@@ -272,8 +308,9 @@ including concurrent edits from two devices.
   Until then, pilot/prod must use `TILE_DELIVERY=direct` or `TILE_SOURCE=self-hosted`.
 - Account sign-in isn't built: profiles use a dev-only `x-account-id` header, and pilot/prod
   answer `501` for account endpoints until it is.
-- `data/restrictions`, `data/facilities` and `data/test-routes` ship **empty on purpose**. No
-  unverified safety data goes in.
+- `data/facilities` ships **empty on purpose**: no unverified data goes in.
+  `data/restrictions` holds only sourced records (see its README), and `data/test-routes` only
+  cases with evidence.
 - Metering is in memory for now. Phase 13 persists it to the `metered_calls` table.
 
 ## Phase 14 gate checklist
@@ -281,7 +318,9 @@ including concurrent edits from two devices.
 _Placeholder: the full Phase 14 gate checklist gets copied in here at Phase 14. Until then, the
 gate needs at least the following:_
 
-- [ ] Golden-route corpus (`data/test-routes`) populated and 100 % passing against the live router
+- [ ] Golden-route corpus (`data/test-routes`) 100 % passing, including its engine (od) cases against the live NY/NJ router
+- [ ] Restriction points conflated with road geometry (no direction-agnostic over-rejection on main truck routes)
+- [ ] NYSDOT / NJDOT posted-bridge weight values ingested (load-posted bridges currently reject every truck)
 - [ ] Every rights registry entry in use is `verified` (pilot/prod refuse others)
 - [ ] `docs/COSTS.md` planning range replaced by Phase 13 metered actuals
 - [ ] Restriction dataset version stamped on every route and visible in `/health`

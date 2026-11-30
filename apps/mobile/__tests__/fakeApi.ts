@@ -3,10 +3,13 @@ import {
   OSM_ATTRIBUTION,
   isCompleteProfile,
   profileCompleteness,
+  HazardReportCreateSchema,
   TruckProfileCreateSchema,
   TruckProfileSchema,
   type Facility,
   type Hazard,
+  type HazardReport,
+  type HazardReportCreate,
   type MapUsageResponse,
   type RouteRequest,
   type SponsoredListing,
@@ -43,6 +46,7 @@ export function fakeApi(initial: TruckProfile[] = []) {
   });
 
   let tile = tileConfigFixture('maptiler');
+  const reports: HazardReport[] = [];
   const overlays = overlayFixtures();
 
   const api: DrayVisionApi & { setDeviceId: jest.Mock; baseUrl: string; styleUrl: string } = {
@@ -58,6 +62,31 @@ export function fakeApi(initial: TruckProfile[] = []) {
       }),
     ),
     restrictions: jest.fn(async () => overlays.restrictions),
+    submitHazardReport: jest.fn(async (input: HazardReportCreate): Promise<HazardReport> => {
+      const parsed = HazardReportCreateSchema.parse(input); // same rules as the server, incl. vehicle_state: PARKED
+      const at = ts();
+      const r: HazardReport = {
+        id: `rep-${reports.length + 1}`,
+        account_id: 'acct-1',
+        kind: parsed.kind,
+        location: parsed.location,
+        hazard_id: parsed.hazard_id ?? null,
+        route_id: parsed.route_id ?? null,
+        maneuver_index: parsed.maneuver_index ?? null,
+        observed_clearance_m: parsed.observed_clearance_m ?? null,
+        observed_restriction: parsed.observed_restriction ?? null,
+        note: parsed.note,
+        status: 'SUBMITTED',
+        created_at: at,
+        updated_at: at,
+        review: null,
+        shipped: null,
+        acknowledgement: null,
+      };
+      reports.unshift(r);
+      return r;
+    }),
+    myHazardReports: jest.fn(async () => [...reports]),
     traffic: jest.fn(async () => overlays.traffic),
     cameras: jest.fn(async () => []),
     facilities: jest.fn(async () => overlays.facilities),
@@ -138,7 +167,30 @@ const src = { kind: 'OFFICIAL' as const, name: 'fixture', dataset_version: '1', 
 export function overlayFixtures(): { restrictions: Hazard[]; traffic: TrafficEvent[]; facilities: Facility[]; sponsored: SponsoredListing[] } {
   return {
     restrictions: [
-      { id: 'bridge-9', type: 'LOW_CLEARANCE', location: { lng: -74.1, lat: 40.7 }, value: 3.9, restriction: null, hazmat_classes: [], description: 'low bridge', source: src, confidence: 1, resolved: false },
+      {
+        id: 'bridge-9',
+        type: 'LOW_CLEARANCE',
+        location: { lng: -74.1, lat: 40.7 },
+        applies: 'UNDER',
+        value: 3.9,
+        restriction: null,
+        hazmat_classes: [],
+        description: 'low bridge',
+        structure: null,
+        provenance: {
+          source_id: 'fhwa-nbi-nj',
+          source_name: 'FHWA National Bridge Inventory (NJDOT submission)',
+          source_kind: 'STATE_DOT',
+          source_date: '2024-06-01',
+          dataset_version: 'NBI 2025',
+          source_record_id: '9',
+          retrieved_at: '2026-11-30T00:00:00Z',
+          url: 'https://www.fhwa.dot.gov/bridge/nbi/2025/delimited/NJ25.txt',
+          rights_id: 'fhwa-nbi',
+        },
+        confidence: 'HIGH',
+        retired: false,
+      },
     ],
     traffic: [{ id: 't1', kind: 'INCIDENT', severity: 'CAUTION', location: { lng: -74.12, lat: 40.69 }, description: 'crash', starts_at: null, ends_at: null, source: src }],
     facilities: [

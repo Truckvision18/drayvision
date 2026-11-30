@@ -6,7 +6,7 @@ import { useLocation } from '../location/LocationContext';
 import { syncPrefetch } from '../map/prefetch';
 import { useTileConfig } from '../map/TileConfigContext';
 import { useProfiles, type ProfilesValue } from '../profiles/ProfileContext';
-import { activeRoute, initialNav, navReducer, type NavEvent, type NavState } from './navState';
+import { activeRoute, initialNav, navReducer, type NavEvent, type NavState, type Refusal } from './navState';
 import { createPlatformSpeaker } from './platformSpeaker';
 import { indexRoute, initialTracker, trackFix, type RouteIndex, type TrackerState } from './progress';
 import { VoiceQueue, type Speaker } from './voice';
@@ -45,7 +45,7 @@ async function requestRoutes(
   origin: LngLat,
   destination: LngLat,
   reason: 'initial' | 'reroute',
-): Promise<Route[]> {
+): Promise<{ routes: Route[]; refusal: Refusal }> {
   if (!profile) throw new Error('Add a truck profile before planning a route.');
   const completeness = profileCompleteness(profile);
   if (!completeness.complete) throw new Error(completeness.message!);
@@ -59,18 +59,19 @@ async function requestRoutes(
       departure_time: new Date().toISOString(),
       reason,
     }));
-  if (!cached && reason === 'initial') profiles.cacheRoute(origin, destination, profile, response);
-  return displayable(response.routes, profile);
+  // A refusal is never cached on the device: "try again" must ask the server afresh.
+  if (!cached && reason === 'initial' && response.routes.length > 0) profiles.cacheRoute(origin, destination, profile, response);
+  return { routes: displayable(response.routes, profile), refusal: { message: response.message, hazards: response.blocking_hazards } };
 }
 
 /**
- * The device's last line of defence: only routes the server validated (not FAIL) for THIS
+ * The device's last line of defence: only routes the server validated (not REJECT) for THIS
  * truck at THIS profile version may be shown. Applies to initial routes and reroutes alike.
  */
 export function displayable(routes: Route[], profile: Pick<TruckProfile, 'id' | 'version'>): Route[] {
   return routes.filter(
     (r) =>
-      r.safety_result.status !== 'FAIL' &&
+      r.safety_result.status !== 'REJECT' &&
       r.safety_result.validated_at !== '' &&
       r.data_versions.truck_profile_id === profile.id &&
       r.data_versions.truck_profile_version === profile.version,
@@ -108,7 +109,7 @@ export function NavProvider({ children, api = defaultApi, speaker }: { children:
     }
     let live = true;
     requestRoutes(apiRef.current, profilesRef.current, profilesRef.current.active, origin, state.destination, 'initial')
-      .then((routes) => live && dispatch({ type: 'ROUTES_LOADED', routes }))
+      .then(({ routes, refusal }) => live && dispatch({ type: 'ROUTES_LOADED', routes, refusal }))
       .catch((err: unknown) => live && dispatch({ type: 'FAIL', message: message(err) }));
     return () => {
       live = false;
@@ -162,6 +163,9 @@ export function NavProvider({ children, api = defaultApi, speaker }: { children:
     if (state.phase === 'rerouting') voice.say('Off route. Finding a truck-safe way back.', `reroute:${Date.now()}`, 'reroute');
     if (state.phase === 'navigating' && was === 'rerouting') voice.say('New route found.', `${state.route.route_id}:rerouted`, 'reroute');
     if (state.phase === 'arrived') voice.say('You have arrived.', `${state.route.route_id}:arrived`, 'arrival');
+    if (state.phase === 'no-safe-route' && state.during === 'reroute') {
+      voice.say('No verified safe route from here. Stay on roads you know are truck-safe.', `no-safe-route:${Date.now()}`, 'reroute');
+    }
   }, [state, voice]);
 
   // ---- corridor prefetch --------------------------------------------------------------------
@@ -184,7 +188,7 @@ export function NavProvider({ children, api = defaultApi, speaker }: { children:
       if (!origin) return dispatch({ type: 'FAIL', message: 'Lost GPS while rerouting' });
       lastRerouteAt.current = Date.now();
       requestRoutes(apiRef.current, profilesRef.current, profilesRef.current.active, origin, state.destination, 'reroute')
-        .then((routes) => live && dispatch({ type: 'REROUTED', routes }))
+        .then(({ routes, refusal }) => live && dispatch({ type: 'REROUTED', routes, refusal }))
         .catch((err: unknown) => live && dispatch({ type: 'FAIL', message: message(err) }));
     }, wait);
     return () => {

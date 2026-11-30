@@ -6,7 +6,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CompleteTruckProfileSchema, FacilitySchema, HazardSchema, LngLatSchema, SafetyStatusSchema } from '@drayvision/shared';
+import { FacilitySchema, RestrictionDatasetSchema, RestrictionManifestSchema } from '@drayvision/shared';
+import { createHash } from 'node:crypto';
+import { getRights } from '../services/api/src/rights/registry.js';
+import { GoldenCorpusSchema } from '../services/api/src/safety/golden.js';
 import { z } from 'zod';
 import { SECRET_ENV_VARS } from '../services/api/config/index.js';
 
@@ -63,10 +66,20 @@ describe('data directories validate against the shared schemas', () => {
     expect((JSON.parse(read(`data/${dir}/manifest.json`)) as { datasetVersion?: string }).datasetVersion).toBeTruthy();
   });
 
-  it('every restriction record is a valid Hazard', () => {
-    for (const [f, body] of records('restrictions')) {
-      const r = z.object({ records: z.array(HazardSchema) }).safeParse(body);
-      expect(r.success, `${f}: ${r.success ? '' : JSON.stringify(r.error.issues[0])}`).toBe(true);
+  it('every restriction dataset version is valid, intact and fully sourced (no provenance = not verified)', () => {
+    const manifest = RestrictionManifestSchema.parse(JSON.parse(read('data/restrictions/manifest.json')));
+    expect(manifest.versions.map((v) => v.version)).toContain(manifest.datasetVersion);
+    for (const v of manifest.versions) {
+      const raw = read(`data/restrictions/${v.file}`);
+      expect(createHash('sha256').update(raw).digest('hex'), `${v.file} sha256`).toBe(v.sha256);
+      const r = RestrictionDatasetSchema.safeParse(JSON.parse(raw));
+      expect(r.success, `${v.file}: ${r.success ? '' : JSON.stringify(r.error.issues[0])}`).toBe(true);
+      if (!r.success) continue;
+      expect(r.data.version).toBe(v.version);
+      expect(r.data.records).toHaveLength(v.records);
+      for (const rec of r.data.records) expect(getRights(rec.provenance.rights_id), `${rec.id} rights id`).toBeDefined();
+      // The known gap is stated in the data itself, not only in docs.
+      expect(r.data.known_gaps.join(' ')).toMatch(/absence of a restriction record is not evidence/i);
     }
   });
 
@@ -77,23 +90,10 @@ describe('data directories validate against the shared schemas', () => {
     }
   });
 
-  it('golden routes use complete truck profiles and shared types', () => {
+  it('the golden corpus uses complete truck profiles, shared types and provenance on every case', () => {
     // A golden case must pin a fully specified rig — a guessed profile would make it meaningless.
-    const Golden = z.object({
-      routes: z.array(
-        z.object({
-          id: z.string().min(1),
-          description: z.string().min(1),
-          origin: LngLatSchema,
-          destination: LngLatSchema,
-          profile: CompleteTruckProfileSchema.pick({ height_m: true, weight_kg: true, length_m: true, width_m: true, axle_count: true, hazmat: true }),
-          expect: z.object({ status: SafetyStatusSchema, must_avoid_hazard_ids: z.array(z.string()).default([]) }),
-          provenance: z.object({ added_by: z.string().min(1), added_at: z.string().min(1), reason: z.string().min(1) }),
-        }),
-      ),
-    });
     for (const f of readdirSync(join(root, 'data/test-routes')).filter((x) => x.endsWith('.json'))) {
-      const r = Golden.safeParse(JSON.parse(read(`data/test-routes/${f}`)));
+      const r = GoldenCorpusSchema.safeParse(JSON.parse(read(`data/test-routes/${f}`)));
       expect(r.success, `${f}: ${r.success ? '' : JSON.stringify(r.error.issues[0])}`).toBe(true);
     }
   });

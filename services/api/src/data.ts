@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FacilitySchema, HazardSchema, type Facility, type Hazard } from '@drayvision/shared';
+import { FacilitySchema, type Facility } from '@drayvision/shared';
 import { z } from 'zod';
 import type { AppConfig } from '../config/index.js';
 import { fromRoot } from './paths.js';
+import { loadRestrictionDatasets, type RestrictionDatasets } from './safety/dataset.js';
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
@@ -32,8 +33,8 @@ function loadRecords<S extends z.ZodTypeAny>(dir: string, schema: S): Array<z.ou
 }
 
 export interface DataBundle {
-  restrictions: Hazard[];
-  restrictionsVersion: string;
+  /** Verified restriction data: the served version + older versions for replay (data/restrictions). */
+  restrictions: RestrictionDatasets;
   facilities: Facility[];
   facilitiesVersion: string;
   routingGraphVersion: string;
@@ -50,8 +51,7 @@ export function loadData(config: AppConfig): DataBundle {
     ? z.object({ osmExtractDate: z.string(), region: z.string().default('unknown'), valhallaVersion: z.string().optional() }).parse(readJson(rvFile))
     : null;
   return {
-    restrictions: loadRecords(join(dataDir, 'restrictions'), HazardSchema),
-    restrictionsVersion: readManifest(join(dataDir, 'restrictions')),
+    restrictions: loadRestrictionDatasets(join(dataDir, 'restrictions'), config.safety),
     facilities: loadRecords(join(dataDir, 'facilities'), FacilitySchema),
     facilitiesVersion: readManifest(join(dataDir, 'facilities')),
     routingGraphVersion: rv?.osmExtractDate ?? 'not-built',

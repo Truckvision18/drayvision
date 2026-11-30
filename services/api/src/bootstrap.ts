@@ -10,6 +10,8 @@ import { PgRepository } from './db/pg.js';
 import { PgProfileRepository } from './profiles/pg.js';
 import { MemoryProfileRepository } from './profiles/repo.js';
 import { MemoryRepository } from './db/repo.js';
+import { MemoryValidationLog, PgValidationLog } from './safety/log.js';
+import { MemoryHazardReports, PgHazardReports } from './reports/repo.js';
 import { fromRoot } from './paths.js';
 import { createProviders } from './providers/index.js';
 import { createTileUpstream } from './tiles/service.js';
@@ -39,6 +41,9 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
   if (missing.length > 0) throw new MissingEnvError(missing, config.environment);
 
   const data = loadData(config);
+  if (config.safety.requireRestrictionData && data.restrictions.current.records.length === 0) {
+    throw new Error(`No restriction records loaded (dataset ${data.restrictions.current.version}): DrayVision will not validate routes against an empty dataset in ${config.environment}.`);
+  }
   const useRedis = config.cache.backend === 'redis' && !!env.REDIS_URL;
   const cache: Cache = useRedis ? new RedisCache(env.REDIS_URL!, config.cache.keyPrefix) : new MemoryCache(config.cache.memoryMaxEntries);
   const pool = env.DATABASE_URL ? new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 }) : null;
@@ -56,6 +61,8 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
     profiles,
     tiles: createTileUpstream(config, env),
     mapUsage: pool ? new PgMapUsage(pool, config.analytics.flushIntervalSeconds) : new MemoryMapUsage(),
+    validations: pool ? new PgValidationLog(pool) : new MemoryValidationLog(),
+    hazardReports: pool ? new PgHazardReports(pool) : new MemoryHazardReports(),
     env,
     data,
     build: { version: readVersion(), gitSha: env.GIT_SHA ?? 'dev' },

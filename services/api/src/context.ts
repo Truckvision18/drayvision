@@ -7,6 +7,8 @@ import type { ProfileRepository } from './profiles/repo.js';
 import type { Providers } from './providers/types.js';
 import type { TileUpstream } from './tiles/upstream.js';
 import type { MapUsageStore } from './tiles/usage.js';
+import type { ValidationLogStore } from './safety/log.js';
+import type { HazardReportStore } from './reports/repo.js';
 
 /** Everything a route handler needs. Built once at boot; fully injectable for tests. */
 export interface AppContext {
@@ -22,6 +24,10 @@ export interface AppContext {
   tiles: TileUpstream | null;
   /** Map sessions / requests per device per day. */
   mapUsage: MapUsageStore;
+  /** Every safety validation, replayable (Phase 5). */
+  validations: ValidationLogStore;
+  /** Driver hazard reports and their review queue (Phase 5). */
+  hazardReports: HazardReportStore;
   /** Process environment (tile config reads deployment flags / keys from it). */
   env: NodeJS.ProcessEnv;
   build: { version: string; gitSha: string };

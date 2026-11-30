@@ -1,6 +1,8 @@
 import {
   CamerasResponseSchema,
   FacilitiesResponseSchema,
+  HazardReportListSchema,
+  HazardReportSchema,
   MapUsageResponseSchema,
   RestrictionsResponseSchema,
   SponsoredResponseSchema,
@@ -15,6 +17,8 @@ import {
   type Camera,
   type Facility,
   type Hazard,
+  type HazardReport,
+  type HazardReportCreate,
   type HealthResponse,
   type MapSessionStart,
   type MapUsageResponse,
@@ -74,7 +78,13 @@ export interface MapApi {
   sponsored(bbox: BBox): Promise<SponsoredListing[]>;
 }
 
-export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi;
+/** Driver hazard reports (Phase 5): input to a review queue, never live validation. */
+export interface ReportsApi {
+  submitHazardReport(input: HazardReportCreate): Promise<HazardReport>;
+  myHazardReports(): Promise<HazardReport[]>;
+}
+
+export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi;
 
 export class ApiClient implements DrayVisionApi {
   constructor(
@@ -165,6 +175,14 @@ export class ApiClient implements DrayVisionApi {
   }
 
   private bbox = (b: BBox): string => `bbox=${b.map((n) => n.toFixed(5)).join(',')}`;
+
+  submitHazardReport(input: HazardReportCreate): Promise<HazardReport> {
+    return this.request(HazardReportSchema, '/hazard-reports', { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  async myHazardReports(): Promise<HazardReport[]> {
+    return (await this.request(HazardReportListSchema, '/hazard-reports/mine')).reports;
+  }
 
   async restrictions(b: BBox): Promise<Hazard[]> {
     return (await this.request(RestrictionsResponseSchema, `/restrictions?${this.bbox(b)}`)).restrictions;

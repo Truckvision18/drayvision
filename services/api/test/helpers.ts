@@ -1,4 +1,5 @@
-import type { CompleteTruckProfile, Facility, Hazard, HazardInput, TruckProfile, TruckProfileCreate } from '@drayvision/shared';
+import type { CompleteTruckProfile, EngineRoute, Facility, Hazard, HazardInput, TruckProfile, TruckProfileCreate } from '@drayvision/shared';
+import { vi } from 'vitest';
 import { HazardSchema } from '@drayvision/shared';
 import type { FastifyInstance } from 'fastify';
 import { loadConfig, type AppConfig, type DeepPartial } from '../config/index.js';
@@ -7,8 +8,13 @@ import { MemoryCache } from '../src/cache/cache.js';
 import { Meter } from '../src/cache/meter.js';
 import type { AppContext } from '../src/context.js';
 import { MemoryRepository } from '../src/db/repo.js';
+import { MemoryHazardReports } from '../src/reports/repo.js';
+import { datasetOf, RestrictionDatasets } from '../src/safety/dataset.js';
+import { MemoryValidationLog } from '../src/safety/log.js';
 import { MemoryProfileRepository } from '../src/profiles/repo.js';
 import { mockProviders, type Providers } from '../src/providers/index.js';
+import { mockRouting } from '../src/providers/mock.js';
+import type { RoutingProvider } from '../src/providers/types.js';
 import { mockTileUpstream, type TileUpstream } from '../src/tiles/upstream.js';
 import { MemoryMapUsage } from '../src/tiles/usage.js';
 
@@ -56,9 +62,24 @@ export const source = {
   rights_id: 'osm',
 };
 
+/** Provenance of a hand-made fixture record (state DOT, current, HIGH confidence unless overridden). */
+export const provenance = {
+  source_id: 'fixture-dot',
+  source_name: 'Test fixture DOT inventory',
+  source_kind: 'STATE_DOT' as const,
+  source_date: '2026-01-01',
+  dataset_version: 'fx-1',
+  source_record_id: 'fx',
+  retrieved_at: '2026-01-01T00:00:00Z',
+  url: 'https://example.invalid/fixture',
+  rights_id: 'fhwa-nbi',
+};
+
 export function hazard(over: Partial<HazardInput> & Pick<HazardInput, 'id' | 'type' | 'location'>): Hazard {
-  return HazardSchema.parse({ value: null, description: over.id, source, confidence: 1, resolved: false, ...over });
+  return HazardSchema.parse({ value: null, description: over.id, provenance: { ...provenance, source_record_id: over.id }, confidence: 'HIGH', ...over });
 }
+
+export const TEST_RESTRICTIONS_VERSION = 'test-restrictions-1';
 
 /** Port terminal with a verified primary truck entrance away from its street address. */
 export const facility: Facility = {
@@ -90,7 +111,7 @@ export const facility: Facility = {
 export const noEntranceFacility: Facility = { ...facility, id: 'fac-2', name: 'Unmapped Warehouse', kind: 'WAREHOUSE', truck_entrances: [], verification_state: 'UNVERIFIED' };
 
 export function testContext(
-  opts: { config?: DeepPartial<AppConfig>; providers?: Partial<Providers>; restrictions?: Hazard[]; facilities?: Facility[]; tiles?: TileUpstream | null; env?: NodeJS.ProcessEnv } = {},
+  opts: { config?: DeepPartial<AppConfig>; providers?: Partial<Providers>; restrictions?: Hazard[]; datasets?: RestrictionDatasets; facilities?: Facility[]; tiles?: TileUpstream | null; env?: NodeJS.ProcessEnv } = {},
 ): AppContext {
   const config = loadConfig('test', opts.config ?? {}, {});
   const facilities = opts.facilities ?? [facility, noEntranceFacility];
@@ -103,8 +124,7 @@ export function testContext(
     repo: new MemoryRepository(facilities),
     profiles: new MemoryProfileRepository(),
     data: {
-      restrictions: opts.restrictions ?? [],
-      restrictionsVersion: 'test-restrictions-1',
+      restrictions: opts.datasets ?? new RestrictionDatasets(datasetOf(opts.restrictions ?? [], TEST_RESTRICTIONS_VERSION, config.safety)),
       facilities,
       facilitiesVersion: 'test-facilities-1',
       routingGraphVersion: 'not-built',
@@ -113,6 +133,8 @@ export function testContext(
     },
     tiles: opts.tiles === undefined ? mockTileUpstream : opts.tiles,
     mapUsage: new MemoryMapUsage(),
+    validations: new MemoryValidationLog(),
+    hazardReports: new MemoryHazardReports(),
     env: opts.env ?? {},
     build: { version: '0.1.0', gitSha: 'test' },
     external: { db: false, cache: false },
@@ -136,3 +158,33 @@ export async function createProfile(app: FastifyInstance, input: Partial<TruckPr
 export const DEPARTURE = '2026-11-06T13:00:00.000Z';
 export const origin = { lng: -74.0, lat: 40.7 };
 export const destination = { lng: -74.0, lat: 40.71 };
+
+/** An engine that returns the given candidate geometries (primary first) and counts computations. */
+export function engineWith(...lines: Array<Array<[number, number]>>): RoutingProvider & { calls: ReturnType<typeof vi.fn> } {
+  const calls = vi.fn();
+  return {
+    ...mockRouting,
+    name: 'mock',
+    engine: 'stub 1',
+    capabilities: { ...mockRouting.capabilities, maxAlternates: 3 },
+    calls,
+    async route(req) {
+      calls(req);
+      return lines.slice(0, 1 + req.alternates).map(
+        (geometry): EngineRoute => ({
+          geometry,
+          maneuvers: [
+            { instruction: 'Depart', verbal_instruction: 'Head north.', type: 'depart', distance_m: 1000, duration_s: 90, location: { lng: geometry[0]![0], lat: geometry[0]![1] }, street_names: ['Doremus Ave'], begin_shape_index: 0, end_shape_index: geometry.length - 1, toll: false, ferry: false },
+            { instruction: 'Arrive', verbal_instruction: null, type: 'arrive', distance_m: 0, duration_s: 0, location: { lng: geometry.at(-1)![0], lat: geometry.at(-1)![1] }, street_names: [], begin_shape_index: geometry.length - 1, end_shape_index: geometry.length - 1, toll: false, ferry: false },
+          ],
+          distance_m: 1000,
+          duration_s: 90,
+          has_toll: false,
+          has_ferry: false,
+          graph_version: '2026-11-01',
+        }),
+      );
+    },
+  };
+}
+

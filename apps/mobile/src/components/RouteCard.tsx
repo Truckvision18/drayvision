@@ -3,7 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { metresToMiles, type Route } from '@drayvision/shared';
 import { colors, space, touch } from '../theme';
 
-const statusColor = { PASS: colors.ok, WARN: colors.warn, FAIL: colors.danger } as const;
+const statusColor = { PASS: colors.ok, PASS_WITH_WARNINGS: colors.warn, REJECT: colors.danger } as const;
+/** Plain words for drivers. A REJECTed route never reaches a card. */
+const statusLabel = { PASS: 'Checked', PASS_WITH_WARNINGS: 'Checked · cautions', REJECT: 'Not safe' } as const;
 
 export function RouteCard({ route, selected, onPress }: { route: Route; selected?: boolean; onPress?: () => void }) {
   const miles = metresToMiles(route.distance_m).toFixed(1);
@@ -13,9 +15,17 @@ export function RouteCard({ route, selected, onPress }: { route: Route; selected
     <Pressable accessibilityRole="button" onPress={onPress} style={[styles.card, selected && styles.selected]} testID={`route-card-${route.route_id}`}>
       <View style={styles.row}>
         <Text style={styles.title}>{mins} min · {miles} mi</Text>
-        <Text style={[styles.badge, { color: statusColor[v.status] }]}>{v.status}</Text>
+        <Text style={[styles.badge, { color: statusColor[v.status] }]} testID="route-status">
+          {statusLabel[v.status]}
+        </Text>
       </View>
-      {v.warnings.length > 0 ? <Text style={styles.sub}>{v.warnings.length} caution(s) on route</Text> : null}
+      {/* PASS_WITH_WARNINGS: the known, non-critical issues are listed for the driver. */}
+      {v.warnings.slice(0, 3).map((w) => (
+        <Text key={w.hazard_id} style={styles.sub} testID="route-warning">
+          ⚠ {w.reason}
+        </Text>
+      ))}
+      {v.warnings.length > 3 ? <Text style={styles.sub}>+{v.warnings.length - 3} more cautions</Text> : null}
     </Pressable>
   );
 }

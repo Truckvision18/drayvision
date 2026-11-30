@@ -49,6 +49,7 @@ a link. Then set the matching `budgets.unitCostUsd.<provider>` in config.
 | Google Maps Platform | Imagery previews (Phase 9) | per 1k requests | _unverified_ | _unverified_ | — | — | — |
 | 511NY | Traffic events + cameras (Phases 7/8) | — | _unverified_ (believed free; confirm terms) | — | — | — | — |
 | Valhalla (self-hosted) | Routing compute | per month (instance size) | _unverified_ | n/a | — | — | — |
+| FHWA NBI / NYC DOT Low Bridges | Restriction data (Phase 5) | per download | none charged (public download, no key) | n/a | fhwa.dot.gov/bridge/nbi, data.cityofnewyork.us rn6h-i66u | 2026-11-30 | observed while downloading; licence terms tracked in RIGHTS.md |
 | Postgres (managed) | DB | per month | _unverified_ | — | — | — | — |
 | Redis (managed) | Cache | per month | _unverified_ | — | — | — | — |
 | Monitoring / logging | APM + logs | per month | _unverified_ | — | — | — | — |
@@ -126,3 +127,4 @@ be revised from the first test day.
 |---|---|---|
 | 2026-11-04 | Scaffold: caveat and planning range recorded; no vendor figures verified. | scaffold |
 | 2026-11-06 | MapTiler plan, session definition, request weights, overage and terms verified from public pages; pilot tile budget now priced at $0.15/1k billable requests. | build |
+| 2026-11-30 | Phase 5 restriction sources (FHWA NBI, NYC DOT Low Bridges) downloaded without charge or key. Tolls are no longer priced for routes the safety layer rejects. | build |

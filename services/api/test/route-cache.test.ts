@@ -1,41 +1,12 @@
-import { ManeuverSchema, RouteResponseSchema, type EngineRoute, type LngLat } from '@drayvision/shared';
+import { ManeuverSchema, RouteResponseSchema, type LngLat } from '@drayvision/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { mockRouting, mockTolls } from '../src/providers/mock.js';
-import type { RoutingProvider } from '../src/providers/types.js';
-import { auth, createProfile, DEPARTURE, destination, hazard, origin, OTHER_ACCOUNT, testApp } from './helpers.js';
+import { mockTolls } from '../src/providers/mock.js';
+import { auth, createProfile, DEPARTURE, destination, engineWith, hazard, origin, OTHER_ACCOUNT, testApp } from './helpers.js';
+import { datasetOf, RestrictionDatasets } from '../src/safety/dataset.js';
 
 type App = ReturnType<typeof testApp>['app'];
 const plan = (app: App, profileId: string, over: object = {}, account?: string) =>
   app.inject({ method: 'POST', url: '/route', headers: auth(account), payload: { origin, destination_coords: destination, truck_profile_id: profileId, departure_time: DEPARTURE, ...over } });
-
-/** An engine that returns the given candidate geometries (primary first) and counts computations. */
-function engineWith(...lines: Array<Array<[number, number]>>): RoutingProvider & { calls: ReturnType<typeof vi.fn> } {
-  const calls = vi.fn();
-  return {
-    ...mockRouting,
-    name: 'mock',
-    engine: 'stub 1',
-    capabilities: { ...mockRouting.capabilities, maxAlternates: 3 },
-    calls,
-    async route(req) {
-      calls(req);
-      return lines.slice(0, 1 + req.alternates).map(
-        (geometry): EngineRoute => ({
-          geometry,
-          maneuvers: [
-            { instruction: 'Depart', verbal_instruction: 'Head north.', type: 'depart', distance_m: 1000, duration_s: 90, location: { lng: geometry[0]![0], lat: geometry[0]![1] }, street_names: ['Doremus Ave'], begin_shape_index: 0, end_shape_index: geometry.length - 1, toll: false, ferry: false },
-            { instruction: 'Arrive', verbal_instruction: null, type: 'arrive', distance_m: 0, duration_s: 0, location: { lng: geometry.at(-1)![0], lat: geometry.at(-1)![1] }, street_names: [], begin_shape_index: geometry.length - 1, end_shape_index: geometry.length - 1, toll: false, ferry: false },
-          ],
-          distance_m: 1000,
-          duration_s: 90,
-          has_toll: false,
-          has_ferry: false,
-          graph_version: '2026-11-01',
-        }),
-      );
-    },
-  };
-}
 
 const at = (p: LngLat): [number, number] => [p.lng, p.lat];
 const direct: Array<[number, number]> = [at(origin), at(destination)];
@@ -108,7 +79,7 @@ describe('route cache: identical requests share one computation (and one toll ca
     expect(engine.calls).toHaveBeenCalledTimes(1);
     await plan(app, p.id, { departure_time: '2026-11-06T14:00:00.000Z' }); // next bucket
     expect(engine.calls).toHaveBeenCalledTimes(2);
-    ctx.data.restrictionsVersion = 'test-restrictions-2'; // restrictions dataset updated
+    ctx.data.restrictions = new RestrictionDatasets(datasetOf([], 'test-restrictions-2', ctx.config.safety)); // restrictions dataset updated
     await plan(app, p.id, { departure_time: '2026-11-06T14:00:00.000Z' });
     expect(engine.calls).toHaveBeenCalledTimes(3);
   });
@@ -136,7 +107,7 @@ describe('candidates: an unsafe primary is rejected and a safe alternate promote
     const body = RouteResponseSchema.parse((await plan(app, (await createProfile(app)).id)).json());
     expect(body.primary_rejected).toBe(true);
     expect(body.routes.map((r) => r.candidate_index)).toEqual([1]);
-    expect(body.rejected).toEqual([expect.objectContaining({ candidate_index: 0, safety_result: expect.objectContaining({ status: 'FAIL' }) })]);
+    expect(body.rejected).toEqual([expect.objectContaining({ candidate_index: 0, safety_result: expect.objectContaining({ status: 'REJECT' }) })]);
   });
 
   it('every candidate is validated, and every route carries the extract date, region and engine', async () => {
@@ -157,7 +128,8 @@ describe('reroutes are new routes, validated like any other', () => {
     const p = await createProfile(app);
     const body = RouteResponseSchema.parse((await plan(app, p.id, { reason: 'reroute' })).json());
     expect(body.routes).toEqual([]); // the only candidate goes under the bridge → never shown
-    expect(body.rejected[0]!.safety_result.status).toBe('FAIL');
+    expect(body.rejected[0]!.safety_result.status).toBe('REJECT');
+    expect(body).toMatchObject({ outcome: 'NO_VERIFIED_SAFE_ROUTE', blocking_hazards: [expect.objectContaining({ hazard_id: lowBridge.id })] });
   });
 
   it('a reroute with a safe alternate promotes it, exactly like an initial request', async () => {

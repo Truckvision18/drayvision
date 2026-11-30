@@ -72,12 +72,18 @@ export const defaults: Omit<AppConfig, 'environment'> = {
     hardStopAtFraction: 1.0,
   },
   safety: {
-    clearanceMarginM: 0.15,
+    clearanceMarginM: 0.15, // ~6 in above the declared height
+    clearanceWarnBandM: 0.3,
     weightMarginKg: 0,
     hazardMatchRadiusM: 25,
-    blockOnFail: true,
-    clearanceWarnBandM: 0.3,
-    minConfidenceToClear: 0.8,
+    lineMatch: { radiusM: 12, sampleStepM: 5, minCoverageM: 40, minCoverageFraction: 0.5 },
+    // Official (state DOT) data can clear a structure; municipal data clears too; OSM tags alone never do.
+    minConfidenceToClear: 'MEDIUM',
+    staleSourceDays: 3650,
+    requireRestrictionData: false,
+  },
+  hazardReports: {
+    maxPerAccountPerDay: 20,
   },
   refresh: {
     feeds511Seconds: 300,

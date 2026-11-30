@@ -1,6 +1,6 @@
 import { activeRoute, initialNav, navReducer, type NavEvent, type NavState } from '../src/navigation/navState';
 import type { Progress } from '../src/navigation/progress';
-import { lRoute } from './fixtures';
+import { lRoute, refusal } from './fixtures';
 
 const dest = { lng: 0.01, lat: 0.01 };
 const run = (...events: NavEvent[]): NavState => events.reduce(navReducer, initialNav);
@@ -16,15 +16,23 @@ describe('navigation state', () => {
     expect(run({ type: 'PLAN' })).toEqual(initialNav);
   });
 
-  it('never offers a route that failed validation', () => {
-    const s = run(...toPreview(lRoute('bad', 'FAIL'), lRoute('ok', 'PASS')));
+  it('never offers a route the safety layer rejected', () => {
+    const s = run(...toPreview(lRoute('bad', 'REJECT'), lRoute('ok', 'PASS')));
     expect(s.phase === 'previewing' && s.routes.map((r) => r.route_id)).toEqual(['ok']);
   });
 
-  it('errors when every route failed validation, keeping the destination for retry', () => {
-    const s = run(...toPreview(lRoute('bad', 'FAIL')));
-    expect(s).toMatchObject({ phase: 'error', destination: dest });
+  it('every route rejected → "no verified safe route" with the blocking hazards, keeping the destination for retry', () => {
+    const r = refusal();
+    const s = run({ type: 'SET_DESTINATION', destination: dest }, { type: 'PLAN' }, { type: 'ROUTES_LOADED', routes: [lRoute('bad', 'REJECT')], refusal: { message: r.message, hazards: r.blocking_hazards } });
+    expect(s).toMatchObject({ phase: 'no-safe-route', destination: dest, during: 'planning', hazards: [expect.objectContaining({ hazard_id: 'nbi-nj-0206179-under' })] });
+    expect(s.phase === 'no-safe-route' && s.message).toMatch(/No verified safe route found/);
+    expect(activeRoute(s)).toBeNull(); // nothing drawn
     expect(navReducer(s, { type: 'PLAN' }).phase).toBe('planning');
+  });
+
+  it('PASS_WITH_WARNINGS routes are offered', () => {
+    const s = run(...toPreview(lRoute('warn', 'PASS_WITH_WARNINGS')));
+    expect(s.phase === 'previewing' && s.routes.map((r) => r.route_id)).toEqual(['warn']);
   });
 
   it('ignores routes that arrive after the user cancelled', () => {
@@ -46,11 +54,12 @@ describe('navigation state', () => {
   it('reroutes onto the first safe route and rejects an all-unsafe reroute', () => {
     const navigating = run(...toPreview(lRoute('a')), { type: 'START' }, { type: 'OFF_ROUTE' });
     expect(navigating.phase).toBe('rerouting');
-    const ok = navReducer(navigating, { type: 'REROUTED', routes: [lRoute('x', 'FAIL'), lRoute('y')] });
+    const ok = navReducer(navigating, { type: 'REROUTED', routes: [lRoute('x', 'REJECT'), lRoute('y')] });
     expect(ok.phase === 'navigating' && ok.route.route_id).toBe('y');
-    expect(navReducer(navigating, { type: 'REROUTED', routes: [lRoute('x', 'FAIL')] })).toMatchObject({
-      phase: 'error',
-      message: 'Reroute failed safety validation',
+    expect(navReducer(navigating, { type: 'REROUTED', routes: [lRoute('x', 'REJECT')] })).toMatchObject({
+      phase: 'no-safe-route',
+      during: 'reroute',
+      message: expect.stringMatching(/No verified safe route found/),
     });
   });
 

@@ -118,7 +118,18 @@ describe('RouteRequest', () => {
 });
 
 describe('Hazard', () => {
-  const h = { id: 'h1', location: { lng: -74, lat: 40.7 }, description: 'bridge', source, confidence: 1, resolved: false };
+  const provenance = {
+    source_id: 'fhwa-nbi-ny',
+    source_name: 'FHWA NBI',
+    source_kind: 'STATE_DOT',
+    source_date: '2024-10-01',
+    dataset_version: 'NBI 2025',
+    source_record_id: '1000040',
+    retrieved_at: '2026-11-30T00:00:00Z',
+    url: 'https://www.fhwa.dot.gov/bridge/nbi/2025/delimited/NY25.txt',
+    rights_id: 'fhwa-nbi',
+  };
+  const h = { id: 'h1', location: { lng: -74, lat: 40.7 }, description: 'bridge', provenance, confidence: 'HIGH' };
   it('enforces value semantics per type', () => {
     expect(HazardSchema.safeParse({ ...h, type: 'LOW_CLEARANCE', value: 3.9 }).success).toBe(true);
     expect(HazardSchema.safeParse({ ...h, type: 'LOW_CLEARANCE', value: null }).success).toBe(false);
@@ -126,7 +137,18 @@ describe('Hazard', () => {
     expect(HazardSchema.safeParse({ ...h, type: 'TRUCK_RESTRICTION', value: null }).success).toBe(false);
     expect(HazardSchema.safeParse({ ...h, type: 'TRUCK_RESTRICTION', restriction: 'MAX_LENGTH', value: null }).success).toBe(false);
     expect(HazardSchema.safeParse({ ...h, type: 'WEIGHT_LIMIT', value: 18_000, restriction: 'PARKWAY' }).success).toBe(false);
-    expect(HazardSchema.safeParse({ ...h, type: 'HAZMAT_RESTRICTION', value: null, confidence: 1.5 }).success).toBe(false);
+    expect(HazardSchema.safeParse({ ...h, type: 'HAZMAT_RESTRICTION', value: null, confidence: 'CERTAIN' }).success).toBe(false);
+    expect(HazardSchema.safeParse({ ...h, type: 'UNKNOWN_WEIGHT_LIMIT', value: null }).success).toBe(true);
+    expect(HazardSchema.safeParse({ ...h, type: 'TRUCK_RESTRICTION', restriction: 'CLOSED', value: null }).success).toBe(true);
+  });
+
+  it('a record without full provenance is not a verified record', () => {
+    expect(HazardSchema.safeParse({ ...h, type: 'LOW_CLEARANCE', value: 3.9, provenance: undefined }).success).toBe(false);
+    for (const k of Object.keys(provenance)) {
+      const partial = { ...provenance, [k]: undefined };
+      expect(HazardSchema.safeParse({ ...h, type: 'LOW_CLEARANCE', value: 3.9, provenance: partial }).success, k).toBe(false);
+    }
+    expect(HazardSchema.safeParse({ ...h, type: 'LOW_CLEARANCE', value: 3.9, provenance: { ...provenance, source_date: 'last year' } }).success).toBe(false);
   });
 });
 

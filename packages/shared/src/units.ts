@@ -21,3 +21,17 @@ export function parseFeetInches(input: string): number | null {
   if (inches >= 12) return null;
   return feetToMetres(feet + inches / 12);
 }
+
+/**
+ * A height for drivers: 13′6″ (feet + whole inches, rounded DOWN — never overstate a
+ * clearance) with metres alongside.
+ */
+export function formatHeight(m: number): string {
+  const totalIn = Math.floor((metresToFeet(m) * 12) + 1e-9);
+  return `${Math.floor(totalIn / 12)}′${totalIn % 12}″ (${m.toFixed(2)} m)`;
+}
+
+/** A weight for drivers: 80,000 lb (36.3 t). */
+export function formatWeight(kg: number): string {
+  return `${Math.round(kgToPounds(kg)).toLocaleString('en-US')} lb (${(kg / 1000).toFixed(1)} t)`;
+}

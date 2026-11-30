@@ -2,7 +2,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
 .DEFAULT_GOAL := help
-.PHONY: help setup install env up up-routing down logs ps test test-node test-mobile test-pg typecheck check smoke rights-doc migrate routing-deps tiles routing-it extract routing-nynj
+.PHONY: help setup install env up up-routing down logs ps test test-node test-mobile test-pg typecheck check smoke rights-doc migrate routing-deps tiles routing-it extract routing-nynj golden restrictions-fetch restrictions-build
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -41,7 +41,7 @@ test-mobile:
 	npm run test:mobile
 
 test-pg: ## Profile + map-usage store behaviour suites against the compose Postgres (make up first)
-	PG_IT_URL=$${PG_IT_URL:-postgres://drayvision:drayvision@localhost:5432/drayvision} npx vitest run services/api/test/profile-repo.test.ts services/api/test/map-usage.test.ts
+	PG_IT_URL=$${PG_IT_URL:-postgres://drayvision:drayvision@localhost:5432/drayvision} npx vitest run services/api/test/profile-repo.test.ts services/api/test/map-usage.test.ts services/api/test/safety-store.test.ts
 
 typecheck: ## Strict TypeScript across api, shared, mobile
 	npm run typecheck
@@ -67,6 +67,16 @@ extract: ## Fetch + clip the dated NY/NJ extract: make extract DATE=YYYY-MM-DD (
 
 routing-nynj: ## Build (twice, must be identical), serve in Docker and test on the real NY/NJ graph
 	services/routing/nynj-it.sh $(EXTRACT)
+
+golden: ## Phase 5 release gate: golden-route corpus (100%), fuzz, safety + replay tests
+	npx vitest run services/api/test/golden.test.ts services/api/test/safety-fuzz.test.ts services/api/test/safety.test.ts services/api/test/safety-api.test.ts services/api/test/restrictions-ingest.test.ts
+
+restrictions-fetch: ## Download the official restriction sources: make restrictions-fetch [DATE=YYYY-MM-DD]
+	npx tsx scripts/restrictions.ts fetch $(if $(DATE),--date $(DATE),)
+
+restrictions-build: ## Build a restriction dataset version: make restrictions-build RAW=data/raw/restrictions/<date> [PUBLISH=1]
+	@test -n "$(RAW)" || { echo "usage: make restrictions-build RAW=data/raw/restrictions/<date> [PUBLISH=1]"; exit 1; }
+	npx tsx scripts/restrictions.ts build --raw $(RAW) $(if $(PUBLISH),--publish,)
 
 rights-doc: ## Regenerate docs/RIGHTS.md from the rights registry
 	npm run rights:doc

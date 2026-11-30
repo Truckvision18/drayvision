@@ -22,6 +22,7 @@ import { KnowBeforeYouGoScreen } from './screens/KnowBeforeYouGoScreen';
 import { NavigateScreen } from './screens/NavigateScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { ProfilesScreen } from './screens/ProfilesScreen';
+import { ReportsScreen } from './screens/ReportsScreen';
 import { colors, touch } from './theme';
 
 const TABS = [
@@ -29,6 +30,7 @@ const TABS = [
   { key: 'navigate', label: 'Navigate' },
   { key: 'kbyg', label: 'Know Before' },
   { key: 'facilities', label: 'Facilities' },
+  { key: 'reports', label: 'Reports' },
   { key: 'settings', label: 'Trucks' },
 ] as const;
 
@@ -88,7 +90,9 @@ function Shell() {
   // While driving a trip, the app is navigation only: no other tabs (cameras, previews,
   // facilities, sponsored places, profile editing) until the truck is confirmed parked.
   const driving =
-    (state.phase === 'navigating' || state.phase === 'rerouting') &&
+    (state.phase === 'navigating' ||
+      state.phase === 'rerouting' ||
+      (state.phase === 'no-safe-route' && state.during === 'reroute')) &&
     motion !== 'parked';
   const screen = (() => {
     if (driving) return <NavigateScreen />;
@@ -101,6 +105,8 @@ function Shell() {
         return <KnowBeforeYouGoScreen />;
       case 'facilities':
         return <FacilitiesScreen />;
+      case 'reports':
+        return <ReportsScreen />;
       case 'settings':
         return <ProfilesScreen />;
     }

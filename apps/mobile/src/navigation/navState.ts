@@ -1,4 +1,4 @@
-import type { LngLat, Route } from '@drayvision/shared';
+import type { BlockingHazard, LngLat, Route } from '@drayvision/shared';
 import type { Progress } from './progress';
 
 /**
@@ -12,12 +12,23 @@ export type NavState =
   | { phase: 'navigating'; destination: LngLat; route: Route; progress: Progress | null; lastAnnouncement: string | null }
   | { phase: 'rerouting'; destination: LngLat; route: Route }
   | { phase: 'arrived'; destination: LngLat; route: Route }
-  | { phase: 'error'; destination: LngLat | null; message: string };
+  | { phase: 'error'; destination: LngLat | null; message: string }
+  /**
+   * Phase 5: every candidate the router proposed was rejected by the safety layer. Nothing is
+   * offered — not even "with a warning" — and the blocking hazards are listed.
+   */
+  | { phase: 'no-safe-route'; destination: LngLat; message: string; hazards: BlockingHazard[]; during: 'planning' | 'reroute' };
+
+/** What the server said when it offered nothing (NO_VERIFIED_SAFE_ROUTE). */
+export interface Refusal {
+  message: string | null;
+  hazards: BlockingHazard[];
+}
 
 export type NavEvent =
   | { type: 'SET_DESTINATION'; destination: LngLat }
   | { type: 'PLAN' }
-  | { type: 'ROUTES_LOADED'; routes: Route[] }
+  | { type: 'ROUTES_LOADED'; routes: Route[]; refusal?: Refusal }
   | { type: 'SELECT'; index: number }
   | { type: 'START' }
   | { type: 'PROGRESS'; progress: Progress }
@@ -25,15 +36,17 @@ export type NavEvent =
   | { type: 'OFF_ROUTE' }
   /** The active truck profile changed (edit or switch): routes for the old truck are void. */
   | { type: 'PROFILE_CHANGED' }
-  | { type: 'REROUTED'; routes: Route[] }
+  | { type: 'REROUTED'; routes: Route[]; refusal?: Refusal }
   | { type: 'ARRIVED' }
   | { type: 'FAIL'; message: string }
   | { type: 'CANCEL' };
 
 export const initialNav: NavState = { phase: 'idle', destination: null };
 
-/** Safety: never offer a route that failed validation, whatever the server sent. */
-const navigable = (routes: Route[]): Route[] => routes.filter((r) => r.safety_result.status !== 'FAIL');
+/** Safety: never offer a route the safety layer rejected, whatever the server sent. */
+const navigable = (routes: Route[]): Route[] => routes.filter((r) => r.safety_result.status !== 'REJECT');
+
+export const NO_SAFE_ROUTE_MESSAGE = 'No verified safe route found for your truck. DrayVision will not show a route it could not verify.';
 
 const destinationOf = (s: NavState): LngLat | null => s.destination;
 
@@ -48,12 +61,14 @@ export function navReducer(s: NavState, e: NavEvent): NavState {
       return s.phase === 'navigating' || s.phase === 'rerouting' ? s : { phase: 'idle', destination: e.destination };
     case 'PLAN': {
       const destination = destinationOf(s);
-      return destination && (s.phase === 'idle' || s.phase === 'error' || s.phase === 'previewing') ? { phase: 'planning', destination } : s;
+      return destination && (s.phase === 'idle' || s.phase === 'error' || s.phase === 'previewing' || s.phase === 'no-safe-route') ? { phase: 'planning', destination } : s;
     }
     case 'ROUTES_LOADED': {
       if (s.phase !== 'planning') return s;
       const routes = navigable(e.routes);
-      if (routes.length === 0) return { phase: 'error', destination: s.destination, message: 'No truck-safe route found' };
+      if (routes.length === 0) {
+        return { phase: 'no-safe-route', destination: s.destination, message: e.refusal?.message ?? NO_SAFE_ROUTE_MESSAGE, hazards: e.refusal?.hazards ?? [], during: 'planning' };
+      }
       return { phase: 'previewing', destination: s.destination, routes, selected: 0 };
     }
     case 'SELECT':
@@ -74,7 +89,7 @@ export function navReducer(s: NavState, e: NavEvent): NavState {
       const [route] = navigable(e.routes);
       return route
         ? { phase: 'navigating', destination: s.destination, route, progress: null, lastAnnouncement: null }
-        : { phase: 'error', destination: s.destination, message: 'Reroute failed safety validation' };
+        : { phase: 'no-safe-route', destination: s.destination, message: e.refusal?.message ?? NO_SAFE_ROUTE_MESSAGE, hazards: e.refusal?.hazards ?? [], during: 'reroute' };
     }
     case 'PROFILE_CHANGED':
       if (s.phase === 'previewing') return { phase: 'planning', destination: s.destination };

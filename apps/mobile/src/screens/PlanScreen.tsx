@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { NoSafeRoute } from '../components/NoSafeRoute';
 import { RouteCard } from '../components/RouteCard';
 import { DestinationPin } from '../map/DestinationPin';
 import { MapView, type MapRef } from '../map/MapView';
@@ -83,6 +84,16 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
                 testID="share-route"
               />
               <Button label="Start" onPress={() => dispatch({ type: 'START' })} testID="start-nav" />
+            </View>
+          </>
+        );
+      case 'no-safe-route':
+        return (
+          <>
+            <NoSafeRoute message={state.message} hazards={state.hazards} />
+            <View style={styles.row}>
+              <Button label="Clear" kind="secondary" onPress={() => dispatch({ type: 'CANCEL' })} />
+              <Button label="Try again" onPress={() => dispatch({ type: 'PLAN' })} testID="retry-plan" />
             </View>
           </>
         );
