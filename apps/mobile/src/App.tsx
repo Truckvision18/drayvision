@@ -23,6 +23,7 @@ import { NavigateScreen } from './screens/NavigateScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { ProfilesScreen } from './screens/ProfilesScreen';
 import { ReportsScreen } from './screens/ReportsScreen';
+import { TollConsentProvider } from './tolls/TollConsentContext';
 import { colors, touch } from './theme';
 
 const TABS = [
@@ -64,9 +65,11 @@ export default function App({
           <ProfileProvider api={api} store={kv}>
             <TileConfigProvider api={api} store={kv}>
               <MapLayersProvider>
-                <NavProvider api={api} {...(speaker ? { speaker } : {})}>
-                  <Shell />
-                </NavProvider>
+                <TollConsentProvider api={api} store={kv}>
+                  <NavProvider api={api} {...(speaker ? { speaker } : {})}>
+                    <Shell />
+                  </NavProvider>
+                </TollConsentProvider>
               </MapLayersProvider>
             </TileConfigProvider>
           </ProfileProvider>

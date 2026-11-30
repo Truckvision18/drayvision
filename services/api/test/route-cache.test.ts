@@ -38,8 +38,9 @@ describe('route cache: identical requests share one computation (and one toll ca
     expect(a.routes[0].data_versions.truck_profile_id).toBe(mine.id);
     expect(b.routes[0].data_versions.truck_profile_id).toBe(theirs.id);
     // Toll estimates are issued per driver (their profile), and only they can read theirs.
-    expect(a.routes[0].toll_estimate_id).not.toBe(b.routes[0].toll_estimate_id);
-    expect((await app.inject({ url: `/tolls/${b.routes[0].toll_estimate_id}`, headers: auth(OTHER_ACCOUNT) })).json()).toMatchObject({ truck_profile_id: theirs.id, cached: true });
+    const [ta, tb] = [a.routes[0].toll.estimate, b.routes[0].toll.estimate];
+    expect(ta.toll_estimate_id).not.toBe(tb.toll_estimate_id);
+    expect((await app.inject({ url: `/tolls/${tb.toll_estimate_id}`, headers: auth(OTHER_ACCOUNT) })).json()).toMatchObject({ truck_profile_id: theirs.id, cached: true });
   });
 
   it('concurrent identical requests (many drivers at once) still cost one computation', async () => {

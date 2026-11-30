@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IdSchema, IsoDateTimeSchema, LineCoordinatesSchema, LngLatSchema } from './geo.js';
 import { COVERAGE_NOTICE, HazardTypeSchema, RouteHazardSchema } from './hazard.js';
+import { RouteTollSchema } from './toll.js';
 import { ProfileRefSchema } from './truck.js';
 
 /** Engine-independent maneuver kinds; the Valhalla adapter maps its codes onto these. */
@@ -158,8 +159,8 @@ export const RouteSchema = z.object({
   /** Position in the engine's answer: 0 = the engine's primary, 1.. = its alternates. */
   candidate_index: z.number().int().nonnegative(),
   departure_time: IsoDateTimeSchema,
-  /** Set when tolls were requested; fetch via the tolls API. */
-  toll_estimate_id: IdSchema.nullable(),
+  /** Toll estimate for this route: ESTIMATED (label it an estimate, with computed_at), UNAVAILABLE, or NOT_REQUESTED. */
+  toll: RouteTollSchema,
   safety_result: SafetyResultSchema,
   data_versions: DataVersionsSchema,
   computed_at: IsoDateTimeSchema,

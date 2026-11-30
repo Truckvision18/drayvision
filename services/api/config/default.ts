@@ -24,7 +24,7 @@ export const defaults: Omit<AppConfig, 'environment'> = {
   cache: {
     backend: 'redis',
     ttlSeconds: {
-      tolls: 86_400, // tolls change rarely; one metered call per route-shape per day
+      tolls: 86_400, // tolls change rarely; one metered call per route-shape × truck × departure bucket per day — only where the provider's terms allow caching (the rights registry caps it; Tollsmart: 0)
       traffic: 120,
       cameras: 60,
       imagery: 2_592_000,
@@ -69,6 +69,14 @@ export const defaults: Omit<AppConfig, 'environment'> = {
       feeds511: null,
     },
     alertAtFraction: 0.8,
+    dailyCallAlert: {
+      tolls: 500,
+      traffic: null,
+      cameras: null,
+      imagery: 200,
+      tiles: null,
+      feeds511: null,
+    },
     hardStopAtFraction: 1.0,
   },
   safety: {
@@ -81,6 +89,11 @@ export const defaults: Omit<AppConfig, 'environment'> = {
     minConfidenceToClear: 'MEDIUM',
     staleSourceDays: 3650,
     requireRestrictionData: false,
+  },
+  tolls: {
+    departureBucketSeconds: 900, // same as routing: a cached route maps to one toll estimate
+    failureBackoffSeconds: 120,
+    quotaBackoffSeconds: 3_600,
   },
   hazardReports: {
     maxPerAccountPerDay: 20,

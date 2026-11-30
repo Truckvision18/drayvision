@@ -50,7 +50,8 @@ export const configSchema = z.object({
   providers: z.object({
     /** Routing engine adapter (see providers/index.ts). 'graphhopper' is the documented fallback — not built yet. */
     routing: z.enum(['mock', 'valhalla', 'graphhopper']),
-    tolls: z.enum(['mock', 'tollsmart']),
+    /** Toll provider registry id (providers/tolls/registry.ts): 'mock', 'tollsmart', or any registered adapter. */
+    tolls: z.string().min(1),
     traffic: z.enum(['mock', 'ny511']),
     cameras: z.enum(['mock', 'ny511']),
     imagery: z.enum(['mock', 'google']),
@@ -82,6 +83,8 @@ export const configSchema = z.object({
     /** Unit cost per metered call in USD; null = unverified, calls are counted but not priced. */
     unitCostUsd: perProvider(usd),
     alertAtFraction: z.number().min(0).max(1),
+    /** Ops alert when a provider's calls in one UTC day reach this many (null = no daily alert). */
+    dailyCallAlert: perProvider(positiveInt.nullable()),
     /** At this fraction of budget, metered calls are refused and cache-only responses served. */
     hardStopAtFraction: z.number().min(0).max(2),
   }),
@@ -110,6 +113,15 @@ export const configSchema = z.object({
     staleSourceDays: positiveInt,
     /** Refuse to start with an empty restriction dataset (pilot / prod): never validate against nothing. */
     requireRestrictionData: z.boolean(),
+  }),
+  /** Toll estimates (Phase 6). */
+  tolls: z.object({
+    /** Departures in the same bucket share an estimate; it is priced for the bucket's start. */
+    departureBucketSeconds: positiveInt,
+    /** After a provider error, don't call it again for this long (estimates show "unavailable"). */
+    failureBackoffSeconds: positiveInt,
+    /** After the provider reports its allowance used up, don't call it for this long. */
+    quotaBackoffSeconds: positiveInt,
   }),
   /** Driver hazard reports (Phase 5) — input to the review queue, never live validation. */
   hazardReports: z.object({

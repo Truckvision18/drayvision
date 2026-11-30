@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { meteredCall, stableKey } from '../cache/metered.js';
 import type { AppContext } from '../context.js';
 import { NotFoundError } from '../errors.js';
+import { requireOps } from '../auth.js';
 import { RIGHTS_REGISTRY_VERSION } from '../rights/registry.js';
 import { registerProfileRoutes } from './profiles.js';
 import { registerRoutingRoutes } from './routing.js';
@@ -49,7 +50,11 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
 
   // ---- /meter (ops) ----------------------------------------------------------------------
-  app.get('/meter', async () => meter.snapshot());
+  // Per-provider calls and estimated spend, per month and per UTC day, with alert thresholds.
+  app.get('/meter', async (req) => {
+    requireOps(req, config, ctx.env, 'The metering snapshot');
+    return meter.snapshot();
+  });
 
   // ---- /traffic --------------------------------------------------------------------------
   app.get<{ Querystring: { bbox?: string } }>('/traffic', async (req) => {

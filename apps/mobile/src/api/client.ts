@@ -7,6 +7,7 @@ import {
   RestrictionsResponseSchema,
   SponsoredResponseSchema,
   TileConfigSchema,
+  TollProviderInfoSchema,
   TrafficResponseSchema,
   ApiErrorSchema,
   HealthResponseSchema,
@@ -24,6 +25,7 @@ import {
   type MapUsageResponse,
   type SponsoredListing,
   type TileConfig,
+  type TollProviderInfo,
   type TrafficEvent,
   type RouteRequest,
   type RouteResponse,
@@ -84,7 +86,12 @@ export interface ReportsApi {
   myHazardReports(): Promise<HazardReport[]>;
 }
 
-export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi;
+/** Who computes toll estimates and what they're sent (for the opt-in disclosure). */
+export interface TollsApi {
+  tollProvider(): Promise<TollProviderInfo>;
+}
+
+export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi;
 
 export class ApiClient implements DrayVisionApi {
   constructor(
@@ -175,6 +182,10 @@ export class ApiClient implements DrayVisionApi {
   }
 
   private bbox = (b: BBox): string => `bbox=${b.map((n) => n.toFixed(5)).join(',')}`;
+
+  tollProvider(): Promise<TollProviderInfo> {
+    return this.request(TollProviderInfoSchema, '/tolls/provider');
+  }
 
   submitHazardReport(input: HazardReportCreate): Promise<HazardReport> {
     return this.request(HazardReportSchema, '/hazard-reports', { method: 'POST', body: JSON.stringify(input) });

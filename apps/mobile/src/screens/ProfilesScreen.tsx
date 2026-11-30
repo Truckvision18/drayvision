@@ -2,11 +2,12 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { profileCompleteness, type TruckProfile } from '@drayvision/shared';
 import { useApi } from '../api/ApiContext';
-import { Button } from '../components/ui';
+import { Button, Chip } from '../components/ui';
 import { config } from '../config';
 import { MapUsagePanel } from '../map/MapUsagePanel';
 import { summary } from '../profiles/form';
 import { useProfiles } from '../profiles/ProfileContext';
+import { disclosure, useTollConsent } from '../tolls/TollConsentContext';
 import { colors, space } from '../theme';
 import { ProfileEditor } from './ProfileEditor';
 
@@ -21,6 +22,7 @@ export function ProfilesScreen() {
   const [error, setError] = useState<string | null>(null);
   const [showUsage, setShowUsage] = useState(false);
   const api = useApi();
+  const tolls = useTollConsent();
 
   if (showUsage)
     return (
@@ -41,6 +43,14 @@ export function ProfilesScreen() {
 
   return (
     <ScrollView style={styles.fill} contentContainerStyle={styles.content} testID="screen-Settings">
+      <View style={styles.card} testID="toll-setting">
+        <Text style={styles.name}>Toll estimates</Text>
+        <Text style={styles.hint}>{disclosure(tolls.provider)}</Text>
+        <View style={styles.row}>
+          <Chip label="On" selected={tolls.consent === 'granted'} onPress={() => tolls.setConsent(true)} testID="toll-setting-on" />
+          <Chip label="Off" selected={tolls.consent !== 'granted'} onPress={() => tolls.setConsent(false)} testID="toll-setting-off" />
+        </View>
+      </View>
       <Text style={styles.title}>Truck profiles</Text>
       {p.status === 'offline' ? <Text style={styles.warn}>Offline — showing profiles saved on this device.</Text> : null}
       {p.profiles.length === 0 && p.status !== 'loading' ? (

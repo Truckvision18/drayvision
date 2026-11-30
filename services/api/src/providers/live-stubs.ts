@@ -1,4 +1,4 @@
-import { ProviderNotImplementedError, type CameraProvider, type ImageryProvider, type TollProvider, type TrafficProvider } from './types.js';
+import { ProviderNotImplementedError, type CameraProvider, type ImageryProvider, type TrafficProvider } from './types.js';
 
 /**
  * Live provider shells. Each validates its credentials at construction (so a misconfigured
@@ -8,18 +8,6 @@ import { ProviderNotImplementedError, type CameraProvider, type ImageryProvider,
 function requireKey(name: string, value: string | undefined): string {
   if (!value) throw new Error(`${name} is required for this provider`);
   return value;
-}
-
-export class TollSmartTolls implements TollProvider {
-  readonly name = 'tollsmart';
-  readonly rightsId = 'tollsmart';
-  constructor(env: NodeJS.ProcessEnv) {
-    requireKey('TOLLSMART_API_KEY', env.TOLLSMART_API_KEY);
-    requireKey('TOLLSMART_BASE_URL', env.TOLLSMART_BASE_URL);
-  }
-  async estimate(): Promise<never> {
-    throw new ProviderNotImplementedError('TollSmart', 'Phase 6');
-  }
 }
 
 export class Ny511Traffic implements TrafficProvider {

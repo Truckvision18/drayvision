@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand. Source: services/api/src/rights/registry.ts -->
 <!-- Regenerate with: npm run rights:doc -->
 
-Registry version: `2026-11-30.1`
+Registry version: `2026-11-30.2`
 
 What we may display, cache, proxy and store from each source, and how it must be attributed.
 Pilot and prod refuse to serve any source whose status is not `verified`.
@@ -12,7 +12,7 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 |---|---|---|---|---|---|---|
 | `osm` OpenStreetMap data (routing graph, base restrictions) | **unverified** | yes | yes (config TTL) | yes | yes | © OpenStreetMap contributors |
 | `maptiler` MapTiler vector tiles + styles | **unverified** | yes | no | no | no | © MapTiler © OpenStreetMap contributors |
-| `tollsmart` TollSmart toll estimates | **unverified** | yes | yes (config TTL) | yes | no | — |
+| `tollsmart` Tollsmart toll estimates (Toll API) | **unverified** | yes | no | yes | no | — |
 | `ny511` 511NY traffic events and camera feeds | **unverified** | yes | yes (config TTL) | yes | no | 511NY |
 | `google-imagery` Google street-level / aerial imagery (Know Before You Go previews) | **unverified** | yes | no | no | no | Google |
 | `fhwa-nbi` FHWA National Bridge Inventory (state DOT bridge data) | **unverified** | yes | yes (config TTL) | yes | yes | Source: FHWA National Bridge Inventory |
@@ -37,13 +37,13 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Verified: not verified
 - Notes: Read 2026-11-06 (General Terms + Cloud Terms): attribution must be on screen while the map is shown (§5) and OSM attribution linked to openstreetmap.org/copyright; device cache allowed for one end-user (§5); proxy needs written approval (§6); bulk tile download needs written agreement (§6) — route prefetch is off until bulkDownloadAgreementRef is set; no server-side cache and no redistribution as screenshot/static image (§7) — shared views carry text + attribution only. Needs counsel / a human to confirm before marking verified.
 
-### TollSmart toll estimates (`tollsmart`)
+### Tollsmart toll estimates (Toll API) (`tollsmart`)
 
-- Provider: TollSmart
+- Provider: Tollsmart, LLC
 - Data: toll cost estimates
-- Terms: not yet located
+- Terms: https://developer.tollsmart.com/Terms.php
 - Verified: not verified
-- Notes: Contract terms not yet reviewed. Caching window and display requirements must come from the signed agreement.
+- Notes: Read 2026-11-30 (Developer Console Terms, Q&A, About): no caching/storing/exporting toll content; no redistribution from a cache or by proxy instead of direct API access; device cache ≤ 30 days, single end user, populated by direct requests; no general toll database; mobile apps must obtain consent before accessing location, disclose that location and usage data are shared with Tollsmart, and allow opting out. Plans auto-renew; 30-day trial per API; prices only in the console. Needs counsel / a signed plan before marking verified — and confirmation that our server-side integration (keys never on devices) satisfies "direct requests".
 
 ### 511NY traffic events and camera feeds (`ny511`)
 

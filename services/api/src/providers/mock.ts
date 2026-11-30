@@ -1,5 +1,6 @@
 import { haversineM, type Camera, type TrafficEvent } from '@drayvision/shared';
-import type { BBox, CameraProvider, ImageryProvider, Providers, RoutingProvider, TollProvider, TrafficProvider } from './types.js';
+import { mockTolls } from './tolls/mock.js';
+import type { BBox, CameraProvider, ImageryProvider, Providers, RoutingProvider, TrafficProvider } from './types.js';
 
 /**
  * Deterministic in-process providers. Used by unit tests and by any environment whose config
@@ -42,18 +43,7 @@ export const mockRouting: RoutingProvider = {
   },
 };
 
-export const mockTolls: TollProvider = {
-  name: 'mock',
-  rightsId: 'osm',
-  async estimate(geometry, profile) {
-    return {
-      total: 0,
-      items: [],
-      transponders_applied: [...new Set(profile.transponders.map((t) => t.network))],
-      provider: `mock(${geometry.length} pts, ${profile.axle_count} axles)`,
-    };
-  },
-};
+export { mockTolls } from './tolls/mock.js';
 
 export const mockTraffic: TrafficProvider = {
   name: 'mock',

@@ -242,6 +242,29 @@ as inches typed into a metres field.
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
 
+## Phase 6: toll estimates
+
+- **Provider abstraction:** `services/api/src/providers/tolls`.
+  - `TollProvider.estimate(route_geometry, truck_profile, departure_time)` returns a quote with
+    `per_segment` amounts, which must sum to `total`.
+  - `TollService` adds `computed_at` and `cache_key`.
+  - Providers live in a registry. A second vendor is one adapter that passes
+    `test/toll-provider.contract.ts`, plus a config value (`providers.tolls`).
+- **Tollsmart:** wired and configured, but it reports "toll estimate unavailable" until its
+  request format is implemented. That format is only in the Developer Console PDF, available
+  after registration, and we don't guess vendor APIs. Verified terms are in
+  `docs/COSTS.md` §3b and `docs/RIGHTS.md`.
+- **Cost discipline:**
+  - tolls are calculated at planning time only;
+  - they're cached by (route geometry hash, truck pricing fingerprint, departure bucket),
+    **only where the source's terms allow** it (Tollsmart's don't);
+  - every call is metered per day, with an alert threshold on `/meter` (ops);
+  - a failing provider is backed off.
+- **Display:** "Tolls ≈ $X (estimate, as of 1:00 PM)" on the route card and on Know Before
+  You Go, or "Toll estimate unavailable". A toll failure **never** blocks routing.
+- **Privacy:** toll estimates are **opt-in** on the device. The disclosure names the provider
+  and what is sent, as Tollsmart's terms require. Reroutes never request tolls.
+
 ## Phase 5: verified road data and route safety validation
 
 - **Data:** `data/restrictions`, built by `scripts/restrictions.ts` from official sources in

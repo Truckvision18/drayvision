@@ -1,4 +1,5 @@
-import type { Camera, CompleteTruckProfile, EngineRoute, LineCoordinates, LngLat, TollItem, TrafficEvent, TransponderNetwork } from '@drayvision/shared';
+import type { Camera, CompleteTruckProfile, EngineRoute, LineCoordinates, LngLat, TrafficEvent } from '@drayvision/shared';
+import type { TollProvider } from './tolls/types.js';
 import { HttpError } from '../errors.js';
 
 export type BBox = readonly [minLng: number, minLat: number, maxLng: number, maxLat: number];
@@ -51,14 +52,8 @@ export interface BinaryResource {
   body: Buffer;
 }
 
-export interface TollProvider {
-  readonly name: string;
-  readonly rightsId: string;
-  estimate(
-    geometry: LineCoordinates,
-    profile: CompleteTruckProfile,
-  ): Promise<{ total: number; items: TollItem[]; transponders_applied: TransponderNetwork[]; provider: string }>;
-}
+export type { TollProvider, TollQuote } from './tolls/types.js';
+export { TollUnavailableError } from './tolls/types.js';
 
 export interface TrafficProvider {
   readonly name: string;

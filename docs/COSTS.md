@@ -45,7 +45,7 @@ a link. Then set the matching `budgets.unitCostUsd.<provider>` in config.
 | Provider | Component | Unit | Unit cost (USD) | Free tier | Source / contract | Verified on | Verified by |
 |---|---|---|---|---|---|---|---|
 | MapTiler (Flex) | Vector tiles / styles (via `/tiles` proxy) | per 1k API requests (request-billed: see §3a) | **$0.15 / 1k** extra requests; plan **$30 / month** | **500k requests + 25k sessions / month** on Flex (Free plan: non-commercial only) | maptiler.com/cloud/pricing | 2026-11-06 | read from the public page — confirm on the account's own plan page |
-| TollSmart | Toll estimates (Phase 6) | per request | _unverified_ | _unverified_ | — | — | — |
+| Tollsmart | Toll estimates (Phase 6) | per API call (tiered plans: 1 HTTPS request = 1 call; Google pay-as-you-go: origin + destination = 3 usage units; OSM = 1 unit) | **not public**: tier prices and the extra-query rate are only shown in the Developer Console | **30-day free trial per API** (Google and OSM each); trial allowance only in the console | developer.tollsmart.com (About, Q&A, Terms) | 2026-11-30 | read from the public pages; prices need a console account (registration token from Tollsmart) |
 | Google Maps Platform | Imagery previews (Phase 9) | per 1k requests | _unverified_ | _unverified_ | — | — | — |
 | 511NY | Traffic events + cameras (Phases 7/8) | — | _unverified_ (believed free; confirm terms) | — | — | — | — |
 | Valhalla (self-hosted) | Routing compute | per month (instance size) | _unverified_ | n/a | — | — | — |
@@ -106,6 +106,41 @@ Terms that shape the design (MapTiler [General](https://www.maptiler.com/terms/)
 The ±2 % tolerance covers day-boundary skew and in-flight requests. It is a starting value, to
 be revised from the first test day.
 
+## 3b. Tollsmart: verified terms and what they mean for cost (read 2026-11-30)
+
+The planning chat described "a one-month developer trial with a request allowance". Here is
+what the public pages say today:
+
+- **Trial:** "Each plan comes with a 30-day free trial." Google and OSM are separate APIs,
+  each with its own trial. The trial allowance is shown only in the Developer Console. An
+  older version of the Toll API page, as indexed by search, said "up to 10,000 API calls".
+  The current page doesn't give a number, so treat 10,000 as unverified.
+- **Commercial pricing is not public.** "Choose an API plan in the Developer Console and
+  review its current price and included usage." A console account needs a registration
+  token, which you request from Tollsmart.
+  **`budgets.unitCostUsd.tolls` stays `null` until a figure is read from the console.**
+- **Billing:**
+  - Plans auto-renew and are invoiced each interval, with payment due within two weeks.
+    After 30 days unpaid, queries stop.
+  - At the allowance, the default is to **stop access until the next period**. The
+    alternatives are to auto-upgrade a tier, or to pay the extra-query rate.
+- **Caching: not allowed.** The Developer Terms say:
+  - "You may not cache, store, or export any toll content";
+  - no redistribution from a cache;
+  - a device may cache for up to 30 days, for one end user only.
+
+  So with Tollsmart, **every planning request that asks for tolls costs one Tollsmart call per
+  route candidate offered** (up to 4). We can't reuse an estimate across drivers, or on our
+  server for the same driver. Only the driver's own device keeps it (re-opening a planned
+  trip makes no new call).
+
+  This conflicts with Phase 6's "cache by geometry/profile/departure, no new provider call"
+  requirement. The rights rule wins: `TollService` only caches when the rights registry
+  allows it, and for Tollsmart it doesn't. Options:
+  - negotiate caching rights;
+  - price only the selected route;
+  - use a second provider whose terms allow caching. The registry makes that a config change.
+
 ## 4. How costs are controlled in code
 
 - **Mobile never calls a metered provider.** Every metered call goes through the API's
@@ -116,6 +151,11 @@ be revised from the first test day.
 - **Per-device rate limits** are set in config (`rateLimits.perDevice`).
 - **Budgets** are set per environment (`budgets.monthlyUsd`), with alert and hard-stop
   fractions.
+- **Toll estimates** (§3b): calculated at route planning only, never on reroutes or reopening;
+  cached by (route geometry hash, truck pricing fingerprint, departure bucket) only where the
+  provider's terms allow it; priced only for routes the safety layer didn't reject; every call
+  metered per day with an alert threshold (`budgets.dailyCallAlert.tolls`) on `/meter`; a
+  failing provider is not called again during `tolls.failureBackoffSeconds`.
 - **Map tiles**: request-weighted metering per device per day (`/usage/maps`), no
   server-side cache for MapTiler, private device cache, corridor-only prefetch (when allowed),
   budget hard stop, and a config flag (`TILE_SOURCE` / `TILE_DELIVERY`) to move to self-hosted
@@ -127,4 +167,5 @@ be revised from the first test day.
 |---|---|---|
 | 2026-11-04 | Scaffold: caveat and planning range recorded; no vendor figures verified. | scaffold |
 | 2026-11-06 | MapTiler plan, session definition, request weights, overage and terms verified from public pages; pilot tile budget now priced at $0.15/1k billable requests. | build |
+| 2026-11-30 | Tollsmart trial, billing and caching terms read from developer.tollsmart.com; prices not public (console only). Toll caching follows the rights registry (Tollsmart: none). Daily toll-call alert threshold added. | build |
 | 2026-11-30 | Phase 5 restriction sources (FHWA NBI, NYC DOT Low Bridges) downloaded without charge or key. Tolls are no longer priced for routes the safety layer rejects. | build |

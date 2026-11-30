@@ -6,18 +6,22 @@ import {
   primaryEntrance,
   RouteRequestSchema,
   TollEstimateSchema,
+  TollProviderInfoSchema,
   TollRequestSchema,
+  TOLL_UNAVAILABLE_TEXT,
   type CompleteTruckProfile,
   type LineCoordinates,
   type LngLat,
   type Route,
   type RouteResponse,
+  type RouteToll,
   type TollEstimate,
 } from '@drayvision/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { resolveAccount } from '../auth.js';
-import { meteredCall, stableKey } from '../cache/metered.js';
+import { stableKey } from '../cache/metered.js';
+import { TollService, type TollCore } from '../providers/tolls/service.js';
 import type { AppContext } from '../context.js';
 import { HttpError, NotFoundError } from '../errors.js';
 import { requireCompleteProfile } from '../profiles/guard.js';
@@ -26,20 +30,16 @@ import { selectRoutes } from '../safety/select.js';
 import { validateAndLog } from '../safety/service.js';
 import { parseBody } from './schemas.js';
 
-/** Profile fields that change what the engine, the safety layer or toll pricing does. */
-export function profileFingerprint(p: CompleteTruckProfile, withTolls: boolean): string {
+/** Profile fields that change what the engine or the safety layer does (toll pricing has its own: tollFingerprint). */
+export function profileFingerprint(p: CompleteTruckProfile): string {
   const routing = { h: p.height_m, w: p.weight_kg, l: p.length_m, wd: p.width_m, a: p.axle_count, hz: p.hazmat };
-  const tolls = withTolls ? { t: [...new Set(p.transponders.map((t) => t.network))].sort() } : {};
-  return createHash('sha256').update(stableKey({ ...routing, ...tolls })).digest('hex').slice(0, 20);
+  return createHash('sha256').update(stableKey(routing)).digest('hex').slice(0, 20);
 }
-
-const TollCoreSchema = TollEstimateSchema.pick({ total: true, items: true, transponders_applied: true, provider: true, computed_at: true });
-type TollCore = z.infer<typeof TollCoreSchema>;
 
 /** One computation, shared by every driver whose request maps to the same key. */
 const ComputedSchema = z.object({
   computed_at: z.string(),
-  candidates: z.array(z.object({ route_id: z.string(), engine: EngineRouteSchema, safety: SafetyResultSchema, toll: TollCoreSchema.nullable() })),
+  candidates: z.array(z.object({ route_id: z.string(), engine: EngineRouteSchema, safety: SafetyResultSchema })),
 });
 type Computed = z.infer<typeof ComputedSchema>;
 
@@ -50,14 +50,19 @@ type Computed = z.infer<typeof ComputedSchema>;
  *
  * Route results are cached by (origin, destination, profile fingerprint, data versions,
  * departure bucket) with a short TTL, SHARED across drivers: many drivers planning the same
- * trip with the same truck spec cost one engine computation and one toll call. The fingerprint
- * is the routing-relevant content of the exact profile version, so an edit that changes the
- * truck can never be served a route computed for the old one.
+ * trip with the same truck spec cost one engine computation. The fingerprint is the
+ * routing-relevant content of the exact profile version, so an edit that changes the truck can
+ * never be served a route computed for the old one.
+ *
+ * Tolls are NOT part of that shared computation: they go through TollService, which caches
+ * (and shares across drivers) only when the toll source's terms allow it — Tollsmart's don't.
+ * A toll failure never blocks routing: the route comes back with toll UNAVAILABLE.
  */
 export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { config, providers, cache, data } = ctx;
   const deps = { cache, meter: ctx.meter, config };
   const inflight = new Map<string, Promise<Computed>>();
+  const tolls = new TollService(providers.tolls, deps, () => ctx.now());
 
   async function resolveDestination(body: z.output<typeof RouteRequestSchema>): Promise<{ point: LngLat; facilityId: string | null }> {
     if (body.destination_coords) return { point: body.destination_coords, facilityId: null };
@@ -70,20 +75,19 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
     return { point: entrance.coords, facilityId: facility.id };
   }
 
-  /** Toll pricing for a geometry and truck spec — metered, cached, shared across drivers. */
-  async function tollCore(geometry: LineCoordinates, profile: CompleteTruckProfile): Promise<{ core: TollCore; cached: boolean }> {
-    const key = stableKey({ g: geometry, fp: profileFingerprint(profile, true) });
-    const r = await meteredCall(deps, { provider: 'tolls', rightsId: providers.tolls.rightsId, key }, async () => {
-      const est = await providers.tolls.estimate(geometry, profile);
-      return TollCoreSchema.parse({ ...est, computed_at: ctx.now().toISOString() });
-    });
-    return { core: r.value, cached: r.cached };
-  }
-
-  /** A per-driver toll estimate (their profile id/version), retrievable via GET /tolls/:id. */
-  async function issueEstimate(core: TollCore, cached: boolean, profile: CompleteTruckProfile, accountId: string, routeId: string | null): Promise<TollEstimate> {
+  /**
+   * A per-driver toll estimate (their profile id/version). Kept for GET /tolls/:id only as long
+   * as the source's rights allow storing it (Tollsmart: not at all — the device keeps its own).
+   */
+  async function issueEstimate(core: TollCore, cached: boolean, profile: CompleteTruckProfile, accountId: string, routeId: string | null, departure: Date): Promise<TollEstimate> {
     const estimate = TollEstimateSchema.parse({
-      ...core,
+      total: core.total,
+      per_segment: core.per_segment,
+      transponders_applied: core.transponders_applied,
+      provider: core.provider,
+      computed_at: core.computed_at,
+      cache_key: core.cache_key,
+      departure_time: departure.toISOString(),
       toll_estimate_id: randomUUID(),
       route_id: routeId,
       currency: 'USD',
@@ -92,30 +96,29 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
       truck_profile_id: profile.id,
       truck_profile_version: profile.version,
     });
-    await cache.set(`toll-estimate:${accountId}:${estimate.toll_estimate_id}`, JSON.stringify(estimate), config.cache.ttlSeconds.tolls).catch(() => undefined);
+    const keep = tolls.retentionSeconds();
+    if (keep > 0) await cache.set(`toll-estimate:${accountId}:${estimate.toll_estimate_id}`, JSON.stringify(estimate), keep).catch(() => undefined);
     return estimate;
   }
 
+  /** The toll part of one route. Never throws: a toll failure is "unavailable", routing goes on. */
+  async function routeToll(geometry: LineCoordinates, profile: CompleteTruckProfile, accountId: string, routeId: string, departure: Date): Promise<RouteToll> {
+    const q = await tolls.quote(geometry, profile, departure);
+    if (!q.ok) return { status: 'UNAVAILABLE', reason: q.reason, message: `${TOLL_UNAVAILABLE_TEXT}: ${q.message}` };
+    return { status: 'ESTIMATED', estimate: await issueEstimate(q.core, q.cached, profile, accountId, routeId, departure) };
+  }
+
   /**
-   * Engine candidates → safety-validated (Phase 5, logged) → priced. The expensive, shareable
-   * part. Every candidate — primary or alternate, initial or reroute — is validated; tolls are
-   * only priced for candidates the safety layer did not reject (never pay for a route we won't show).
+   * Engine candidates → safety-validated (Phase 5, logged). The expensive, shareable part.
+   * Every candidate — primary or alternate, initial or reroute — is validated.
    */
-  async function compute(
-    origin: LngLat,
-    destination: LngLat,
-    profile: CompleteTruckProfile,
-    includeTolls: boolean,
-    accountId: string,
-    reason: 'initial' | 'reroute',
-  ): Promise<Computed> {
+  async function compute(origin: LngLat, destination: LngLat, profile: CompleteTruckProfile, accountId: string, reason: 'initial' | 'reroute'): Promise<Computed> {
     const engineRoutes = await providers.routing.route({ origin, destination, profile, alternates: config.routing.alternates });
     const candidates: Computed['candidates'] = [];
     for (const [i, engine] of engineRoutes.entries()) {
       const route_id = randomUUID();
       const safety = await validateAndLog(ctx, { geometry: engine.geometry, profile, accountId, routeId: route_id, candidateIndex: i, reason });
-      const toll = includeTolls && safety.status !== 'REJECT' ? (await tollCore(engine.geometry, profile)).core : null;
-      candidates.push({ route_id, engine, safety, toll });
+      candidates.push({ route_id, engine, safety });
     }
     return { computed_at: ctx.now().toISOString(), candidates };
   }
@@ -153,9 +156,8 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
     const key = `route:${stableKey({
       o: origin,
       d: dest,
-      fp: profileFingerprint(profile, body.include_tolls), // ← any routing-relevant profile edit → new key
+      fp: profileFingerprint(profile), // ← any routing-relevant profile edit → new key
       b: Math.floor(departure.getTime() / 1000 / config.routing.departureBucketSeconds),
-      t: body.include_tolls,
       // data versions: a new graph / restrictions / engine / rights registry never reuses old results
       g: data.routingGraphVersion,
       rg: data.routingRegion,
@@ -163,11 +165,14 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
       r: data.restrictions.current.version,
       rr: RIGHTS_REGISTRY_VERSION,
     })}`;
-    const { computed, fresh } = await computeShared(key, () => compute(origin, dest, profile, body.include_tolls, accountId, body.reason));
+    const { computed } = await computeShared(key, () => compute(origin, dest, profile, accountId, body.reason));
 
     const all: Route[] = [];
     for (const [i, c] of computed.candidates.entries()) {
-      const toll = c.toll ? await issueEstimate(c.toll, !fresh, profile, accountId, c.route_id) : null;
+      // Tolls: computed at planning time, only for routes the safety layer did not reject (never
+      // pay for a route we won't show), and never allowed to block the route.
+      const toll: RouteToll =
+        body.include_tolls && c.safety.status !== 'REJECT' ? await routeToll(c.engine.geometry, profile, accountId, c.route_id, departure) : { status: 'NOT_REQUESTED' };
       all.push({
         route_id: c.route_id,
         origin: body.origin,
@@ -181,7 +186,7 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
         has_ferry: c.engine.has_ferry,
         candidate_index: i,
         departure_time: departure.toISOString(),
-        toll_estimate_id: toll?.toll_estimate_id ?? null,
+        toll,
         safety_result: c.safety,
         data_versions: {
           routing_graph: c.engine.graph_version,
@@ -212,19 +217,24 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
     return response;
   });
 
-  // ---- POST /tolls, GET /tolls/:id -----------------------------------------------------------
+  // ---- POST /tolls, GET /tolls/:id, GET /tolls/provider ---------------------------------------
   app.post('/tolls', async (req) => {
     const body = parseBody(TollRequestSchema, req.body);
     const { accountId, profile } = await requireCompleteProfile(req, ctx, body.truck_profile_id);
-    const { core, cached } = await tollCore(body.geometry as LineCoordinates, profile);
-    return issueEstimate(core, cached, profile, accountId, body.route_id ?? null);
+    const departure = new Date(body.departure_time);
+    const q = await tolls.quote(body.geometry as LineCoordinates, profile, departure);
+    if (!q.ok) throw new HttpError(503, 'UPSTREAM_UNAVAILABLE', `${TOLL_UNAVAILABLE_TEXT}: ${q.message}`);
+    return issueEstimate(q.core, q.cached, profile, accountId, body.route_id ?? null, departure);
   });
+
+  /** Who computes toll estimates and what we send them — the app's consent text uses this. */
+  app.get('/tolls/provider', async () => TollProviderInfoSchema.parse(tolls.info()));
 
   app.get('/tolls/:id', async (req) => {
     const accountId = resolveAccount(req, config.auth);
     const { id } = parseBody(z.object({ id: IdSchema }), req.params);
     const hit = await cache.get(`toll-estimate:${accountId}:${id}`).catch(() => null);
-    if (!hit) throw new NotFoundError(`Toll estimate ${id} not found or expired`);
+    if (!hit) throw new NotFoundError(`Toll estimate ${id} not found, expired, or not retained (the toll source's terms may not allow storing estimates)`);
     return TollEstimateSchema.parse(JSON.parse(hit));
   });
 }

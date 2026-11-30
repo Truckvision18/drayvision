@@ -69,7 +69,7 @@ export function lRoute(id = 'r1', status: SafetyStatus = 'PASS', truck: Pick<Tru
     has_ferry: false,
     candidate_index: 0,
     departure_time: '2026-11-06T13:00:00.000Z',
-    toll_estimate_id: null,
+    toll: { status: 'NOT_REQUESTED' },
     safety_result: {
       status,
       validation_id: `val-${id}`,
@@ -90,6 +90,30 @@ const finding = (hazard_id: string, reason: string) => ({
   type: 'LOW_CLEARANCE' as const,
   reason,
   source: { source_id: 'fhwa-nbi-nj', source_name: 'FHWA National Bridge Inventory (NJDOT submission)', source_date: '2024-06-01', dataset_version: 'NBI 2025', source_record_id: '0206179' },
+});
+
+/** A toll estimate as the API returns it (per-segment amounts sum to the total). */
+export const estimatedToll = (route_id: string, computed_at = '2026-11-06T13:00:00.000Z'): Route['toll'] => ({
+  status: 'ESTIMATED',
+  estimate: {
+    toll_estimate_id: `toll-${route_id}`,
+    route_id,
+    currency: 'USD',
+    total: 21.5,
+    per_segment: [
+      { facility: 'Goethals Bridge', amount: 17.25, payment: 'TRANSPONDER', begin_shape_index: null, end_shape_index: null, location: null },
+      { facility: 'NJ Turnpike 13 to 14', amount: 4.25, payment: 'TRANSPONDER', begin_shape_index: null, end_shape_index: null, location: null },
+    ],
+    transponders_applied: ['E_ZPASS'],
+    is_estimate: true,
+    provider: 'mock',
+    computed_at,
+    departure_time: '2026-11-06T13:00:00.000Z',
+    cache_key: `mock:${route_id}`,
+    cached: false,
+    truck_profile_id: 'truck-1',
+    truck_profile_version: 1,
+  },
 });
 
 export const response = (...routes: Route[]): RouteResponse => ({

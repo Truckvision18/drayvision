@@ -1,7 +1,9 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { metresToMiles, type Route } from '@drayvision/shared';
+import { useTollConsent } from '../tolls/TollConsentContext';
 import { colors, space, touch } from '../theme';
+import { TollLine } from './TollLine';
 
 const statusColor = { PASS: colors.ok, PASS_WITH_WARNINGS: colors.warn, REJECT: colors.danger } as const;
 /** Plain words for drivers. A REJECTed route never reaches a card. */
@@ -11,6 +13,7 @@ export function RouteCard({ route, selected, onPress }: { route: Route; selected
   const miles = metresToMiles(route.distance_m).toFixed(1);
   const mins = Math.round(route.duration_s / 60);
   const v = route.safety_result;
+  const { consent } = useTollConsent();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={[styles.card, selected && styles.selected]} testID={`route-card-${route.route_id}`}>
       <View style={styles.row}>
@@ -26,6 +29,7 @@ export function RouteCard({ route, selected, onPress }: { route: Route; selected
         </Text>
       ))}
       {v.warnings.length > 3 ? <Text style={styles.sub}>+{v.warnings.length - 3} more cautions</Text> : null}
+      <TollLine toll={route.toll} consent={consent} />
     </Pressable>
   );
 }

@@ -67,7 +67,7 @@ describe('POST /route — results', () => {
     expect(body.routes[0]).toMatchObject({
       safety_result: { status: 'PASS' },
       departure_time: DEPARTURE,
-      toll_estimate_id: null,
+      toll: { status: 'NOT_REQUESTED' },
       data_versions: { truck_profile_id: p.id, truck_profile_version: 1, restrictions: 'test-restrictions-1', routing_graph: 'mock' },
     });
   });
@@ -120,10 +120,11 @@ describe('POST /route — results', () => {
     const { app } = testApp();
     const p = await createProfile(app);
     const r = (await routeReq(app, { truck_profile_id: p.id, include_tolls: true })).json().routes[0];
-    expect(r.toll_estimate_id).toEqual(expect.any(String));
-    const toll = (await app.inject({ url: `/tolls/${r.toll_estimate_id}`, headers: auth() })).json();
+    expect(r.toll).toMatchObject({ status: 'ESTIMATED', estimate: { route_id: r.route_id, is_estimate: true } });
+    const id = r.toll.estimate.toll_estimate_id;
+    const toll = (await app.inject({ url: `/tolls/${id}`, headers: auth() })).json();
     expect(toll).toMatchObject({ route_id: r.route_id, transponders_applied: ['E_ZPASS'], truck_profile_version: 1 });
-    expect((await app.inject({ url: `/tolls/${r.toll_estimate_id}`, headers: auth(OTHER_ACCOUNT) })).statusCode).toBe(404);
+    expect((await app.inject({ url: `/tolls/${id}`, headers: auth(OTHER_ACCOUNT) })).statusCode).toBe(404);
   });
 });
 

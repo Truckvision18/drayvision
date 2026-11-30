@@ -22,7 +22,7 @@ import {
 } from '@drayvision/shared';
 import { ApiError, type DrayVisionApi } from '../src/api/client';
 import type { KeyValueStore } from '../src/profiles/ProfileContext';
-import { lRoute, response } from './fixtures';
+import { estimatedToll, lRoute, response } from './fixtures';
 
 /**
  * In-memory stand-in for the DrayVision API with the SAME profile rules as the server:
@@ -42,7 +42,8 @@ export function fakeApi(initial: TruckProfile[] = []) {
       throw new ApiError(422, { error: 'PROFILE_INCOMPLETE', message: c.message!, missing_fields: c.missing_fields });
     }
     n += 1;
-    return response(lRoute(`route-${n}`, 'PASS', p));
+    const r = lRoute(`route-${n}`, 'PASS', p);
+    return response(req.include_tolls ? { ...r, toll: estimatedToll(r.route_id) } : r);
   });
 
   let tile = tileConfigFixture('maptiler');
@@ -62,6 +63,13 @@ export function fakeApi(initial: TruckProfile[] = []) {
       }),
     ),
     restrictions: jest.fn(async () => overlays.restrictions),
+    tollProvider: jest.fn(async () => ({
+      provider: 'tollsmart',
+      display_name: 'Tollsmart',
+      shares: ['planned route (start, destination and path)', 'departure time', 'truck axles, weight, height and trailer details', 'transponders you carry'],
+      privacy_url: 'https://www.tollsmart.com/privacy-policy/',
+      server_cache_allowed: false,
+    })),
     submitHazardReport: jest.fn(async (input: HazardReportCreate): Promise<HazardReport> => {
       const parsed = HazardReportCreateSchema.parse(input); // same rules as the server, incl. vehicle_state: PARKED
       const at = ts();

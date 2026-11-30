@@ -6,6 +6,7 @@ import { useLocation } from '../location/LocationContext';
 import { syncPrefetch } from '../map/prefetch';
 import { useTileConfig } from '../map/TileConfigContext';
 import { useProfiles, type ProfilesValue } from '../profiles/ProfileContext';
+import { useTollConsent } from '../tolls/TollConsentContext';
 import { activeRoute, initialNav, navReducer, type NavEvent, type NavState, type Refusal } from './navState';
 import { createPlatformSpeaker } from './platformSpeaker';
 import { indexRoute, initialTracker, trackFix, type RouteIndex, type TrackerState } from './progress';
@@ -45,11 +46,17 @@ async function requestRoutes(
   origin: LngLat,
   destination: LngLat,
   reason: 'initial' | 'reroute',
+  wantTolls = false,
 ): Promise<{ routes: Route[]; refusal: Refusal }> {
   if (!profile) throw new Error('Add a truck profile before planning a route.');
   const completeness = profileCompleteness(profile);
   if (!completeness.complete) throw new Error(completeness.message!);
-  const cached = reason === 'initial' ? profiles.cachedRoute(origin, destination, profile) : null;
+  // Tolls: only for an initial plan, only with the driver's consent. A reroute while driving
+  // needs navigation, not a fresh (metered) toll quote.
+  const includeTolls = wantTolls && reason === 'initial';
+  const hit = reason === 'initial' ? profiles.cachedRoute(origin, destination, profile) : null;
+  // A cached answer planned without tolls doesn't satisfy a request that now wants them.
+  const cached = hit && (!includeTolls || hit.routes.some((r) => r.toll.status !== 'NOT_REQUESTED')) ? hit : null;
   const response =
     cached ??
     (await api.route({
@@ -58,6 +65,7 @@ async function requestRoutes(
       truck_profile_id: profile.id,
       departure_time: new Date().toISOString(),
       reason,
+      include_tolls: includeTolls,
     }));
   // A refusal is never cached on the device: "try again" must ask the server afresh.
   if (!cached && reason === 'initial' && response.routes.length > 0) profiles.cacheRoute(origin, destination, profile, response);
@@ -91,6 +99,9 @@ export function NavProvider({ children, api = defaultApi, speaker }: { children:
   const voice = useMemo(() => new VoiceQueue(speaker ?? createPlatformSpeaker(), config.voice), [speaker]);
   const { fix } = useLocation();
   const profiles = useProfiles();
+  const { consent } = useTollConsent();
+  const consentRef = useRef(consent);
+  consentRef.current = consent;
   const fixRef = useRef(fix);
   fixRef.current = fix;
   // Effects below read these through refs so a re-render never re-fires a request.
@@ -108,7 +119,7 @@ export function NavProvider({ children, api = defaultApi, speaker }: { children:
       return;
     }
     let live = true;
-    requestRoutes(apiRef.current, profilesRef.current, profilesRef.current.active, origin, state.destination, 'initial')
+    requestRoutes(apiRef.current, profilesRef.current, profilesRef.current.active, origin, state.destination, 'initial', consentRef.current === 'granted')
       .then(({ routes, refusal }) => live && dispatch({ type: 'ROUTES_LOADED', routes, refusal }))
       .catch((err: unknown) => live && dispatch({ type: 'FAIL', message: message(err) }));
     return () => {

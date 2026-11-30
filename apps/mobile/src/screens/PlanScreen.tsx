@@ -11,6 +11,7 @@ import { useLocation } from '../location/LocationContext';
 import { useNav } from '../navigation/NavContext';
 import { activeRoute } from '../navigation/navState';
 import { useProfiles } from '../profiles/ProfileContext';
+import { disclosure, useTollConsent } from '../tolls/TollConsentContext';
 import { colors, space } from '../theme';
 
 /**
@@ -24,6 +25,7 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
   const routable = completeness?.complete === true;
   const { tileConfig } = useTileConfig();
   const mapRef = useRef<MapRef>(null);
+  const tolls = useTollConsent();
 
   return (
     <View style={styles.fill} testID="plan-screen">
@@ -58,7 +60,20 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
     switch (state.phase) {
       case 'idle':
         return state.destination ? (
-          <Button label="Find truck route" onPress={() => dispatch({ type: 'PLAN' })} testID="find-route" />
+          <>
+            {tolls.consent === 'unknown' ? (
+              // Opt-in: until the driver says yes, nothing about the trip is sent for toll pricing.
+              <View style={styles.consent} testID="toll-consent">
+                <Text style={styles.consentTitle}>Show toll estimates?</Text>
+                <Text style={styles.consentText}>{disclosure(tolls.provider)}</Text>
+                <View style={styles.row}>
+                  <Button label="Not now" kind="secondary" onPress={() => tolls.setConsent(false)} testID="toll-consent-no" />
+                  <Button label="Show estimates" onPress={() => tolls.setConsent(true)} testID="toll-consent-yes" />
+                </View>
+              </View>
+            ) : null}
+            <Button label="Find truck route" onPress={() => dispatch({ type: 'PLAN' })} testID="find-route" />
+          </>
         ) : (
           <Text style={styles.hint}>Long-press the map to set a destination</Text>
         );
@@ -125,4 +140,7 @@ const styles = StyleSheet.create({
   profileBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.sm, backgroundColor: colors.bg },
   profileText: { flex: 3, color: colors.text, fontSize: 16, fontWeight: '600' },
   error: { color: colors.danger },
+  consent: { backgroundColor: colors.surface, borderRadius: 12, padding: space.sm, marginBottom: space.sm },
+  consentTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
+  consentText: { color: colors.muted, fontSize: 14, marginTop: space.xs },
 });

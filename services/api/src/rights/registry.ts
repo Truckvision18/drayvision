@@ -31,7 +31,7 @@ export interface RightsEntry {
   notes: string;
 }
 
-export const RIGHTS_REGISTRY_VERSION = '2026-11-30.1';
+export const RIGHTS_REGISTRY_VERSION = '2026-11-30.2';
 
 export const rightsRegistry: readonly RightsEntry[] = [
   {
@@ -72,18 +72,24 @@ export const rightsRegistry: readonly RightsEntry[] = [
   },
   {
     id: 'tollsmart',
-    name: 'TollSmart toll estimates',
-    provider: 'TollSmart',
+    name: 'Tollsmart toll estimates (Toll API)',
+    provider: 'Tollsmart, LLC',
     dataTypes: ['toll cost estimates'],
     status: 'unverified',
     mayDisplay: true,
-    mayCache: true,
-    maxCacheTtlSeconds: null,
+    // Developer Terms (developer.tollsmart.com/Terms.php, read 2026-11-30): "You may not cache, store, or
+    // export any toll content from the Services" and no redistribution "from a cache". So: no server cache,
+    // no cross-driver reuse, no stored estimates. A device may keep its own result (≤ 30 days, one user).
+    mayCache: false,
+    maxCacheTtlSeconds: 0,
+    // Licence: "Make the Services available to end users in connection with their use of your …
+    // applications" — our API calls Tollsmart for each driver's request. Confirm with Tollsmart.
     mayProxy: true,
     mayStoreDerived: false,
     attribution: null,
-    termsUrl: null,
-    notes: 'Contract terms not yet reviewed. Caching window and display requirements must come from the signed agreement.',
+    termsUrl: 'https://developer.tollsmart.com/Terms.php',
+    notes:
+      'Read 2026-11-30 (Developer Console Terms, Q&A, About): no caching/storing/exporting toll content; no redistribution from a cache or by proxy instead of direct API access; device cache ≤ 30 days, single end user, populated by direct requests; no general toll database; mobile apps must obtain consent before accessing location, disclose that location and usage data are shared with Tollsmart, and allow opting out. Plans auto-renew; 30-day trial per API; prices only in the console. Needs counsel / a signed plan before marking verified — and confirmation that our server-side integration (keys never on devices) satisfies "direct requests".',
   },
   {
     id: 'ny511',
