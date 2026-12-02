@@ -6,7 +6,7 @@ import { Button, Chip } from '../components/ui';
 import { useLocation } from '../location/LocationContext';
 import { fromForm, toCreate, toForm, toPatch, type FormErrors, type ProfileForm } from '../profiles/form';
 import { useProfiles } from '../profiles/ProfileContext';
-import { ParkedOnly } from '../safety/MotionGateContext';
+import { LOCK_NOTICE, ParkedOnly } from '../safety/parkedGate';
 import { colors, space } from '../theme';
 
 const HAZMAT_CLASSES = HazmatClassSchema.options.map((o) => o.value) as HazmatClass[];
@@ -21,10 +21,10 @@ const networkLabel = (n: TransponderNetwork): string => (n === 'E_ZPASS' ? 'E-ZP
 export function ProfileEditor({ profile, onDone }: { profile: TruckProfile | null; onDone: () => void }) {
   return (
     <ParkedOnly
-      feature="settings-edit"
+      surface="profile-edit"
       fallback={
         <View style={styles.locked} testID="editor-locked">
-          <Text style={styles.lockedText}>Truck profiles can be edited when you're parked.</Text>
+          <Text style={styles.lockedText}>{LOCK_NOTICE['profile-edit']}</Text>
           <Button label="Back" kind="secondary" onPress={onDone} />
         </View>
       }

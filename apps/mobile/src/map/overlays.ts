@@ -59,7 +59,8 @@ export function geoJSONFor(layer: MapLayerId, d: OverlayData): FC {
     case 'traffic':
       return fc(d.traffic.map((e) => point(e.location.lng, e.location.lat, { id: e.id, kind: e.type, severity: e.severity, blocking: e.blocking })));
     case 'cameras':
-      return fc(d.cameras.map((c) => point(c.location.lng, c.location.lat, { id: c.id, name: c.name })));
+      // Registered cameras only (the server's rights registry); a link-out camera is drawn hollow.
+      return fc(d.cameras.map((c) => point(c.location.lng, c.location.lat, { id: c.id, name: c.name, category: c.category, embed: c.display === 'EMBED' })));
     case 'facilities':
       return fc(
         d.facilities.flatMap((f) =>
@@ -111,7 +112,14 @@ export const LAYER_SPECS: Record<MapLayerId, SubLayerSpec[]> = {
       },
     },
   ],
-  cameras: [{ id: 'dv-cameras', type: 'circle', paint: { 'circle-color': '#2563eb', 'circle-radius': 6, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } }],
+  cameras: [
+    {
+      id: 'dv-cameras',
+      type: 'circle',
+      // Filled: image available (authorized). Hollow: link-out to the official camera page.
+      paint: { 'circle-color': ['case', ['get', 'embed'], '#2563eb', '#ffffff'], 'circle-radius': 6, 'circle-stroke-color': '#2563eb', 'circle-stroke-width': 2 },
+    },
+  ],
   facilities: [
     {
       id: 'dv-entrances',

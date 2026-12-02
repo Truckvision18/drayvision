@@ -1,8 +1,7 @@
 import React, { createContext, useContext, useState } from 'react';
 import type { ToggleableLayer } from '@drayvision/shared';
 import { config } from '../config';
-import { useLocation } from '../location/LocationContext';
-import { isAllowed } from '../safety/motionGate';
+import { useParkedGate } from '../safety/parkedGate';
 
 export type LayerToggles = Record<ToggleableLayer, boolean>;
 
@@ -27,11 +26,12 @@ export function useMapLayers(): MapLayersValue {
 /** One set of layer toggles for every map in the app (plan, navigate, facility). */
 export function MapLayersProvider({ children }: { children: React.ReactNode }) {
   const [toggles, setToggles] = useState<LayerToggles>({ ...config.map.defaultLayers });
-  const { motion } = useLocation();
-  // Cameras (Phase 8) are a parked-only view — camera stills distract a moving driver.
-  const camerasAllowed = isAllowed('camera-stills', motion);
-  const blocked: MapLayersValue['blocked'] = camerasAllowed ? {} : { cameras: 'Parked only' };
-  const visible: LayerToggles = { ...toggles, cameras: toggles.cameras && camerasAllowed };
+  // The shared parked gate (Phase 8): cameras and sponsored places are parked-only. While
+  // locked they are neither drawn nor fetched.
+  const cameras = useParkedGate('cameras').open;
+  const sponsored = useParkedGate('sponsored').open;
+  const blocked: MapLayersValue['blocked'] = { ...(cameras ? {} : { cameras: 'Parked only' }), ...(sponsored ? {} : { sponsored: 'Parked only' }) };
+  const visible: LayerToggles = { ...toggles, cameras: toggles.cameras && cameras, sponsored: toggles.sponsored && sponsored };
   return (
     <Ctx.Provider value={{ toggles, visible, blocked, setLayer: (layer, on) => setToggles((t) => ({ ...t, [layer]: on })) }}>{children}</Ctx.Provider>
   );

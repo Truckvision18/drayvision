@@ -12,6 +12,9 @@ import { MemoryHazardReports } from '../src/reports/repo.js';
 import { datasetOf, RestrictionDatasets } from '../src/safety/dataset.js';
 import { MemoryValidationLog } from '../src/safety/log.js';
 import { TrafficService } from '../src/providers/traffic/service.js';
+import { CameraService } from '../src/providers/cameras/service.js';
+import type { ImageFetcher } from '../src/providers/cameras/types.js';
+import { loadCameraRegistry, PRODUCTION_CAMERA_REGISTRY_FILES } from '../src/rights/cameras.js';
 import { MemoryProfileRepository } from '../src/profiles/repo.js';
 import { mockProviders, type Providers } from '../src/providers/index.js';
 import { mockRouting } from '../src/providers/mock.js';
@@ -111,18 +114,40 @@ export const facility: Facility = {
 /** A facility we know exists but have no truck entrance for — routing must refuse it. */
 export const noEntranceFacility: Facility = { ...facility, id: 'fac-2', name: 'Unmapped Warehouse', kind: 'WAREHOUSE', truck_entrances: [], verification_state: 'UNVERIFIED' };
 
+/** Tests never reach the network: an http-still camera needs a fetcher injected (`fetchImage`). */
+export const noNetworkImages: ImageFetcher = async (url) => {
+  throw new Error(`network disabled in tests (${url})`);
+};
+
 export function testContext(
-  opts: { config?: DeepPartial<AppConfig>; providers?: Partial<Providers>; restrictions?: Hazard[]; datasets?: RestrictionDatasets; facilities?: Facility[]; tiles?: TileUpstream | null; env?: NodeJS.ProcessEnv } = {},
+  opts: {
+    config?: DeepPartial<AppConfig>;
+    providers?: Partial<Providers>;
+    restrictions?: Hazard[];
+    datasets?: RestrictionDatasets;
+    facilities?: Facility[];
+    tiles?: TileUpstream | null;
+    env?: NodeJS.ProcessEnv;
+    fetchImage?: ImageFetcher;
+  } = {},
 ): AppContext {
   const config = loadConfig('test', opts.config ?? {}, {});
   const facilities = opts.facilities ?? [facility, noEntranceFacility];
   let tick = 0;
   const cache = new MemoryCache(config.cache.memoryMaxEntries);
+  const meter = new Meter(config.budgets);
+  // A test that simulates pilot / prod gets the production camera registry — what a real pilot
+  // loads (the fixture registry's mock cameras are, correctly, refused there).
+  const devLike = config.environment === 'dev' || config.environment === 'test';
+  const cameraRegistry = loadCameraRegistry(devLike ? config.cameras.registryFiles : PRODUCTION_CAMERA_REGISTRY_FILES, {
+    environment: config.environment,
+    minRefreshIntervalSeconds: config.cameras.minRefreshIntervalSeconds,
+  });
   const ctx: AppContext = {
     config,
     providers: { ...mockProviders, ...opts.providers },
     cache,
-    meter: new Meter(config.budgets),
+    meter,
     repo: new MemoryRepository(facilities),
     profiles: new MemoryProfileRepository(),
     data: {
@@ -139,6 +164,15 @@ export function testContext(
     hazardReports: new MemoryHazardReports(),
     // Reads the (memory) cache the traffic worker writes; `now` follows ctx.now so tests can move the clock.
     traffic: new TrafficService(cache, config, () => ctx.now()),
+    cameras: new CameraService({
+      config,
+      registry: cameraRegistry,
+      cache,
+      meter,
+      traffic: { current: () => ctx.traffic.current() },
+      fetchImage: opts.fetchImage ?? noNetworkImages,
+      now: () => ctx.now(),
+    }),
     env: opts.env ?? {},
     build: { version: '0.1.0', gitSha: 'test' },
     external: { db: false, cache: false },

@@ -16,7 +16,6 @@ export const defaults: Omit<AppConfig, 'environment'> = {
   providers: {
     routing: 'valhalla',
     tolls: 'mock',
-    cameras: 'mock',
     imagery: 'mock',
   },
   requiredEnv: ['DATABASE_URL', 'REDIS_URL'],
@@ -25,7 +24,7 @@ export const defaults: Omit<AppConfig, 'environment'> = {
     ttlSeconds: {
       tolls: 86_400, // tolls change rarely; one metered call per route-shape × truck × departure bucket per day — only where the provider's terms allow caching (the rights registry caps it; Tollsmart: 0)
       traffic: 120,
-      cameras: 60,
+      cameras: 60, // unused: camera stills are cached per camera for its registered refresh interval (see `cameras`)
       imagery: 2_592_000,
       tiles: 604_800,
       feeds511: 300,
@@ -134,9 +133,23 @@ export const defaults: Omit<AppConfig, 'environment'> = {
   hazardReports: {
     maxPerAccountPerDay: 20,
   },
+  cameras: {
+    registryFiles: ['data/cameras/registry.json'],
+    disabledSources: [],
+    // 511NY FAQ: images refresh "in some cases every 30 seconds and in others every 60 seconds or more";
+    // NJDOT: "refreshed approximately every 30 seconds". Nothing is fetched faster than that.
+    minRefreshIntervalSeconds: 30,
+    corridorBufferM: 300,
+    maxCorridorResults: 30,
+    conditionRadiusM: 400,
+    maxImageAgeSeconds: 900, // a 15-minute-old image is history, not conditions
+    maxImageBytes: 2_000_000,
+    fetchTimeoutMs: 8_000,
+    peerWaitMs: 3_000,
+    peerPollMs: 150,
+  },
   refresh: {
     feeds511Seconds: 300,
-    camerasSeconds: 60,
     facilitiesSeconds: 86_400,
     waitTimesSeconds: 300,
   },

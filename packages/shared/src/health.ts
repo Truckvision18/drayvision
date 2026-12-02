@@ -15,6 +15,8 @@ export const HealthResponseSchema = z.object({
     restrictions: z.string(),
     facilities: z.string(),
     rights_registry: z.string(),
+    /** Camera rights registry version(s) loaded (data/cameras). */
+    camera_registry: z.string(),
   }),
   dependencies: z.object({ db: dep, cache: dep, routing: dep }),
   time: IsoDateTimeSchema,

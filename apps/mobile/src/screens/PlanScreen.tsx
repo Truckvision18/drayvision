@@ -1,5 +1,6 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RouteCameras } from '../cameras/RouteCameras';
 import { NoSafeRoute } from '../components/NoSafeRoute';
 import { RouteCard } from '../components/RouteCard';
 import { TRAFFIC_DISCLAIMER } from '@drayvision/shared';
@@ -7,7 +8,7 @@ import { DestinationPin } from '../map/DestinationPin';
 import { MapView, type MapRef } from '../map/MapView';
 import { shareRoute } from '../map/share';
 import { useTileConfig } from '../map/TileConfigContext';
-import { Button } from '../components/ui';
+import { Button, Chip } from '../components/ui';
 import { useLocation } from '../location/LocationContext';
 import { useNav } from '../navigation/NavContext';
 import { activeRoute } from '../navigation/navState';
@@ -27,6 +28,11 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
   const { tileConfig } = useTileConfig();
   const mapRef = useRef<MapRef>(null);
   const tolls = useTollConsent();
+  // Previewing: route cards, or the cameras along the selected route (parked-only, shared gate).
+  const [showCameras, setShowCameras] = useState(false);
+  useEffect(() => {
+    if (state.phase !== 'previewing') setShowCameras(false);
+  }, [state.phase]);
 
   return (
     <View style={styles.fill} testID="plan-screen">
@@ -39,7 +45,7 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
       <MapView ref={mapRef} view="plan" route={activeRoute(state)} onLongPress={(at) => dispatch({ type: 'SET_DESTINATION', destination: at })}>
         {state.destination ? <DestinationPin at={state.destination} /> : null}
       </MapView>
-      <View style={styles.panel}>{panel()}</View>
+      <View style={[styles.panel, showCameras && styles.panelTall]}>{panel()}</View>
     </View>
   );
 
@@ -80,18 +86,29 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
         );
       case 'planning':
         return <Text style={styles.hint}>Finding a truck-safe route…</Text>;
-      case 'previewing':
+      case 'previewing': {
+        const selected = state.routes[state.selected] ?? null;
         return (
           <>
+            <View style={styles.switchRow}>
+              <Chip label="Routes" selected={!showCameras} onPress={() => setShowCameras(false)} testID="plan-show-routes" />
+              <Chip label="Cameras on route" selected={showCameras} onPress={() => setShowCameras(true)} testID="plan-show-cameras" />
+            </View>
             <ScrollView style={styles.cards}>
-              {state.routes.map((r, i) => (
-                <RouteCard key={r.route_id} route={r} selected={i === state.selected} onPress={() => dispatch({ type: 'SELECT', index: i })} />
-              ))}
-              {state.routes.some((r) => r.traffic_on_route.length > 0) ? (
-                <Text style={styles.disclaimer} testID="traffic-disclaimer">
-                  {TRAFFIC_DISCLAIMER}
-                </Text>
-              ) : null}
+              {showCameras && selected ? (
+                <RouteCameras route={selected} fromAlongM={0} />
+              ) : (
+                <>
+                  {state.routes.map((r, i) => (
+                    <RouteCard key={r.route_id} route={r} selected={i === state.selected} onPress={() => dispatch({ type: 'SELECT', index: i })} />
+                  ))}
+                  {state.routes.some((r) => r.traffic_on_route.length > 0) ? (
+                    <Text style={styles.disclaimer} testID="traffic-disclaimer">
+                      {TRAFFIC_DISCLAIMER}
+                    </Text>
+                  ) : null}
+                </>
+              )}
             </ScrollView>
             <View style={styles.row}>
               <Button label="Cancel" kind="secondary" onPress={() => dispatch({ type: 'CANCEL' })} />
@@ -108,6 +125,7 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
             </View>
           </>
         );
+      }
       case 'no-safe-route':
         return (
           <>
@@ -139,6 +157,8 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   panel: { backgroundColor: colors.bg, padding: space.md, maxHeight: '45%' },
+  panelTall: { maxHeight: '75%' },
+  switchRow: { flexDirection: 'row' },
   cards: { flexGrow: 0 },
   row: { flexDirection: 'row', gap: space.sm, marginTop: space.sm },
   hint: { color: colors.muted, fontSize: 17, textAlign: 'center', paddingVertical: space.sm },

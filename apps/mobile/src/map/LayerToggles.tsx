@@ -27,7 +27,11 @@ export function LayerToggles() {
             <View key={l} style={styles.row}>
               <View style={styles.labelCol}>
                 <Text style={styles.label}>{LABELS[l]}</Text>
-                {blocked[l] ? <Text style={styles.note}>{blocked[l]}</Text> : null}
+                {blocked[l] ? (
+                  <Text style={styles.note} testID={`layer-blocked-${l}`}>
+                    {blocked[l]}
+                  </Text>
+                ) : null}
               </View>
               <Switch value={toggles[l]} onValueChange={(v) => setLayer(l, v)} testID={`toggle-${l}`} accessibilityLabel={LABELS[l]} />
             </View>

@@ -6,6 +6,8 @@
 import {
   ApiErrorSchema,
   CamerasResponseSchema,
+  CameraCorridorResponseSchema,
+  CameraStillSchema,
   FacilitiesResponseSchema,
   FacilitySchema,
   HealthResponseSchema,
@@ -73,6 +75,14 @@ const cases: Array<[string, (a: Awaited<ReturnType<typeof setup>>) => Promise<un
   ],
   ['GET /traffic (Phase 7)', ({ app }) => app.inject({ url: '/traffic?bbox=-74.2,40.6,-73.9,40.8' }).then((r) => r.json()), TrafficResponseSchema],
   ['GET /cameras (Phase 8)', ({ app }) => app.inject({ url: '/cameras?bbox=-74.2,40.6,-73.9,40.8' }).then((r) => r.json()), CamerasResponseSchema],
+  [
+    'POST /cameras/corridor (Phase 8)',
+    ({ app }) => app.inject({ method: 'POST', url: '/cameras/corridor', payload: { geometry: [[-74.0, 40.7], [-74.0, 40.72]] } }).then((r) => r.json()),
+    CameraCorridorResponseSchema,
+  ],
+  ['GET /cameras/:id/still (Phase 8)', ({ app }) => app.inject({ url: '/cameras/mock%3Anorth-a/still' }).then((r) => r.json()), CameraStillSchema],
+  ['CAMERA_NOT_REGISTERED error', ({ app }) => app.inject({ url: '/cameras/nobody%3Acam/still' }).then((r) => r.json()), ApiErrorSchema],
+  ['CAMERA_LINK_ONLY error', ({ app }) => app.inject({ url: '/cameras/fixture-link%3Acam-link/still' }).then((r) => r.json()), ApiErrorSchema],
   ['GET /facilities (Phase 9/10)', ({ app }) => app.inject({ url: '/facilities' }).then((r) => r.json()), FacilitiesResponseSchema],
   ['GET /facilities/:id', ({ app }) => app.inject({ url: `/facilities/${facility.id}` }).then((r) => r.json()), FacilitySchema],
   ['GET /ports', ({ app }) => app.inject({ url: '/ports' }).then((r) => r.json()), PortsResponseSchema],

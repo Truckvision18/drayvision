@@ -1,6 +1,6 @@
 import React from 'react';
 import { FlatList, Image, StyleSheet, Text } from 'react-native';
-import { ParkedOnly } from '../safety/MotionGateContext';
+import { ParkedOnly } from '../safety/parkedGate';
 import { colors, space } from '../theme';
 
 export interface PreviewImage {
@@ -12,7 +12,7 @@ export interface PreviewImage {
 /** "Know Before You Go" approach imagery (Phase 9). Parked-only. */
 export function PreviewGallery({ images }: { images: PreviewImage[] }) {
   return (
-    <ParkedOnly feature="preview-gallery" fallback={<Text style={styles.muted}>Previews available when parked</Text>}>
+    <ParkedOnly surface="previews">
       {images.length === 0 ? (
         <Text style={styles.muted}>No previews for this stop yet</Text>
       ) : (

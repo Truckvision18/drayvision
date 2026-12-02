@@ -1,11 +1,12 @@
 import type { MobileConfig } from '../config';
 
 /**
- * Parked / moving detection gate (Phases 8, 9, 12).
+ * Parked / moving detection from GPS samples. Thresholds come from config.safety.
  *
- * Driver-distracting UI (camera stills, preview galleries, text entry, contributions) is only
- * available when the truck is confidently PARKED. Anything uncertain — no fix, stale fix, poor
- * accuracy — is treated as MOVING. Thresholds come from config.safety.
+ * This file only works out the motion state. What a state unlocks is decided in ONE place,
+ * safety/parkedGate.tsx: driver-distracting surfaces open only when the truck is confidently
+ * PARKED. Anything uncertain (no fix, stale fix, poor accuracy) stays 'unknown', which the gate
+ * treats as moving.
  */
 export type MotionState = 'parked' | 'moving' | 'unknown';
 
@@ -57,11 +58,4 @@ export function checkStale(g: GateState, now: number, cfg: MobileConfig['safety'
     return { ...g, state: 'unknown', candidate: null, candidateSince: null };
   }
   return g;
-}
-
-/** Features that may distract a driver and so require PARKED. */
-export type GatedFeature = 'camera-stills' | 'preview-gallery' | 'text-entry' | 'contribute' | 'sponsored-details' | 'settings-edit';
-
-export function isAllowed(_feature: GatedFeature, state: MotionState): boolean {
-  return state === 'parked';
 }

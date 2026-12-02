@@ -31,7 +31,7 @@ const health = {
   version: '0.1.0',
   git_sha: 'x',
   environment: 'dev',
-  data_versions: { routing_graph: 'g', restrictions: 'r', facilities: 'f', rights_registry: 'rr' },
+  data_versions: { routing_graph: 'g', restrictions: 'r', facilities: 'f', rights_registry: 'rr', camera_registry: 'c' },
   dependencies: { db: 'up', cache: 'up', routing: 'up' },
   time: '2026-11-06T12:00:00Z',
 };

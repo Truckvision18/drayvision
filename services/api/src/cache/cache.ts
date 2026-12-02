@@ -42,8 +42,18 @@ export class MemoryCache implements Cache {
   }
 
   async setIfAbsent(key: string, value: string, ttlSeconds: number): Promise<boolean> {
-    if ((await this.get(key)) !== null) return false;
-    await this.set(key, value, ttlSeconds);
+    // Check and set with NO await in between: atomic within the event loop, like Redis SET NX.
+    // (Awaiting get() first let two concurrent callers both "win" a lease or a rate-limit slot.)
+    const hit = this.store.get(key);
+    if (hit && hit.expiresAt > this.now()) return false;
+    if (ttlSeconds <= 0) return false;
+    this.store.delete(key);
+    this.store.set(key, { value, expiresAt: this.now() + ttlSeconds * 1000 });
+    while (this.store.size > this.maxEntries) {
+      const oldest = this.store.keys().next().value;
+      if (oldest === undefined) break;
+      this.store.delete(oldest);
+    }
     return true;
   }
 

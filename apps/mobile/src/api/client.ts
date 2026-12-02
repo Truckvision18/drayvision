@@ -1,4 +1,6 @@
 import {
+  CameraCorridorResponseSchema,
+  CameraStillSchema,
   CamerasResponseSchema,
   FacilitiesResponseSchema,
   HazardReportListSchema,
@@ -17,6 +19,8 @@ import {
   TruckProfileSchema,
   type ApiError as ApiErrorBody,
   type Camera,
+  type CameraCorridorResponse,
+  type CameraStill,
   type Facility,
   type Hazard,
   type HazardReport,
@@ -85,6 +89,18 @@ export interface MapApi {
   sponsored(bbox: BBox): Promise<SponsoredListing[]>;
 }
 
+/**
+ * Traffic cameras (Phase 8). Only cameras in the server's rights registry exist. Images come ONLY
+ * from our API's still endpoint, which the server refreshes at each source's interval; the app
+ * never calls a camera source.
+ */
+export interface CamerasApi {
+  /** Cameras along a route ahead of `fromAlongM`, nearest-first. */
+  cameraCorridor(geometry: Route['geometry'], fromAlongM: number): Promise<CameraCorridorResponse>;
+  /** An AUTHORIZED_EMBED camera's current image together with its timestamp. */
+  cameraStill(id: string): Promise<CameraStill>;
+}
+
 /** Driver hazard reports (Phase 5): input to a review queue, never live validation. */
 export interface ReportsApi {
   submitHazardReport(input: HazardReportCreate): Promise<HazardReport>;
@@ -96,7 +112,7 @@ export interface TollsApi {
   tollProvider(): Promise<TollProviderInfo>;
 }
 
-export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi;
+export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi & CamerasApi;
 
 export class ApiClient implements DrayVisionApi {
   constructor(
@@ -214,6 +230,15 @@ export class ApiClient implements DrayVisionApi {
 
   async cameras(b: BBox): Promise<Camera[]> {
     return (await this.request(CamerasResponseSchema, `/cameras?${this.bbox(b)}`)).cameras;
+  }
+
+  cameraCorridor(geometry: Route['geometry'], fromAlongM: number): Promise<CameraCorridorResponse> {
+    return this.request(CameraCorridorResponseSchema, '/cameras/corridor', { method: 'POST', body: JSON.stringify({ geometry, from_along_m: fromAlongM }) });
+  }
+
+  /** Validated on arrival: a still without its timestamp fails here and is never shown. */
+  cameraStill(id: string): Promise<CameraStill> {
+    return this.request(CameraStillSchema, `/cameras/${encodeURIComponent(id)}/still`);
   }
 
   async facilities(b: BBox): Promise<Facility[]> {

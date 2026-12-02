@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand. Source: services/api/src/rights/registry.ts -->
 <!-- Regenerate with: npm run rights:doc -->
 
-Registry version: `2026-11-30.3`
+Registry version: `2026-12-02.1`
 
 What we may display, cache, proxy and store from each source, and how it must be attributed.
 Pilot and prod refuse to serve any source whose status is not `verified`.
@@ -52,7 +52,7 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Data: traffic events (incidents, closures, roadwork); camera inventory
 - Terms: https://511ny.org/help
 - Verified: not verified
-- Notes: Read 2026-11-30 — 511NY Developer Access Agreement (511ny.org "For Developers", updated 2026-09-18): access by request form (reviewed weekly), no fee; data may be redistributed, enhanced, repackaged; the substance of a report may not be altered; the published / last-updated time MUST be displayed wherever the data is presented; the "as is" disclaimer is to be passed on; attribution permitted as "powered by 511NY" with the 511NY logo and a link to 511NY.org (logo assets come from NYSDOT); "511NY" may not be used in our product branding. Developer help: key required; throttling 10 calls / 60 s. Becomes verified once NYSDOT approves our access request. Camera image re-display terms are a Phase 8 question.
+- Notes: Read 2026-11-30 — 511NY Developer Access Agreement (511ny.org "For Developers", updated 2026-09-18): access by request form (reviewed weekly), no fee; data may be redistributed, enhanced, repackaged; the substance of a report may not be altered; the published / last-updated time MUST be displayed wherever the data is presented; the "as is" disclaimer is to be passed on; attribution permitted as "powered by 511NY" with the 511NY logo and a link to 511NY.org (logo assets come from NYSDOT); "511NY" may not be used in our product branding. Developer help: key required; throttling 10 calls / 60 s. Becomes verified once NYSDOT approves our access request. Camera images (Phase 8, read 2026-12-02): the agreement does not mention them and the 511NY FAQ says "Camera images come directly from the operating agency" — so 511NY cameras are LINK_ONLY in the camera registry until NYSDOT (and the operating agency) confirm re-display in writing.
 
 ### 511NJ incident and construction RSS feeds (`nj511-rss`)
 
@@ -60,7 +60,7 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Data: incidents; construction
 - Terms: not yet located
 - Verified: not verified
-- Notes: Read 2026-11-30: the RSS feeds are public (511nj.org/client/rest/rss/RSSActiveIncidents, RSSActiveConstruction) and the channel says "Copyright 511nj.org". No terms of use for reuse could be found. Treated as NOT cleared for commercial display: pilot/prod refuse it (unverified) until NJDOT confirms reuse terms in writing. Camera imagery is separate (Phase 8).
+- Notes: Read 2026-11-30: the RSS feeds are public (511nj.org/client/rest/rss/RSSActiveIncidents, RSSActiveConstruction) and the channel says "Copyright 511nj.org". No terms of use for reuse could be found. Treated as NOT cleared for commercial display: pilot/prod refuse it (unverified) until NJDOT confirms reuse terms in writing. Camera imagery is governed by the camera registry (source `njdot`: LINK_ONLY until NJDOT authorizes re-display).
 
 ### Google street-level / aerial imagery (Know Before You Go previews) (`google-imagery`)
 
@@ -93,3 +93,58 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Terms: not yet located
 - Verified: not verified
 - Notes: Requires a contributor licence in our ToS before collection starts (Phase 10). Photos must be screened for faces/plates.
+
+## Traffic cameras (Phase 8)
+
+<!-- Source: data/cameras/registry.json (the production camera rights registry) -->
+
+Camera registry version: `2026-12-02.1`
+
+A camera is served only if it is registered here. The API refuses any other camera id, and it
+never fetches an image for a camera that is not AUTHORIZED_EMBED.
+
+- **AUTHORIZED_EMBED**: written authorization is on file. Our server fetches the still at the
+  camera's refresh interval, never per device, and the app shows it with its timestamp in
+  large type.
+- **LINK_ONLY**: the app shows name, location and last-known conditions, with a link to the
+  official camera page. It shows no image. This is a feature, not an error state.
+- **DO_NOT_USE**: never served. The entry is kept so the decision is remembered.
+
+### Camera sources
+
+| Source | New cameras start as | Refresh floor | Image rate limit | Terms |
+|---|---|---|---|---|
+| `ny511` 511NY traffic cameras | **LINK_ONLY** | 30 s | none published | https://511ny.org/help |
+| `njdot` NJDOT traffic cameras (511NJ) | **LINK_ONLY** | 30 s | none published | https://www.nj.gov/nj/legal.shtml |
+| `port-approach` Port-approach public cameras (NY/NJ terminals) | **LINK_ONLY** | 30 s | none published | not yet located |
+
+#### 511NY traffic cameras (`ny511`)
+
+- Operator: NYSDOT and partner agencies (each image comes from the camera's operating agency)
+- Attribution: powered by 511NY
+- Official site: https://511ny.org
+- Data rights entry: `ny511`
+- Inventory: 511NY data feed "Camera inventory (XML)" (511NY For Developers page). Access is key-gated: Data Feed Request Form, reviewed weekly. The feed's documentation is sent on approval, so there is no importer until the key and documentation arrive; the format is not guessed. Until then, cameras are registered one at a time.
+- Posture: LINK_ONLY until NYSDOT confirms in writing that camera images may be re-displayed in a commercial app. The 511NY Developer Access Agreement (updated 2026-09-18) covers the data feeds: redistribution and repackaging are allowed, the published or last-updated time must be shown, and attribution is "powered by 511NY". It says nothing about camera images, and the 511NY FAQ says "Camera images come directly from the operating agency." Ask the 511NY Program Manager (contact named in the agreement) and each operating agency before marking any 511NY camera AUTHORIZED_EMBED.
+
+#### NJDOT traffic cameras (511NJ) (`njdot`)
+
+- Operator: NJDOT and partner agencies (511NJ shows cameras on NJ Interstates, the NJ Turnpike and the Garden State Parkway)
+- Attribution: Source: 511NJ / NJDOT
+- Official site: https://511nj.org
+- Data rights entry: none
+- Inventory: No developer camera feed found. Cameras are registered one at a time from NJDOT's public camera pages, each checked individually.
+- Posture: LINK_ONLY until NJDOT authorizes commercial re-display in writing. NJDOT's NJ511 page (nj.gov/transportation/commuter/511/web.shtm) says clicking a camera shows "the most recent camera image" and "Images on this page are refreshed approximately every 30 seconds." Section F of the NJ.gov Legal Statement lets anyone "view, copy or distribute State information found here" without obligation, unless a restriction is stated. It also warns that the State "makes no warranty that materials contained herein are free of Copyright or Trademark claims". It does not address the camera images shown on 511nj.org, some of which come from other agencies (NJ Turnpike Authority roads). No 511NJ terms of use for camera images were found. Recorded video is a separate NJDOT process (Traffic Camera Video Log Request Form).
+
+#### Port-approach public cameras (NY/NJ terminals) (`port-approach`)
+
+- Operator: Varies by camera (terminal operators, port authority); recorded on each camera
+- Attribution: Image: camera operator (named on each camera)
+- Official site: per camera
+- Data rights entry: none
+- Inventory: Manual: one camera at a time, each with its operator's terms recorded as evidence.
+- Posture: Each camera is verified individually before it is registered: who operates it, whether its image is public, and whether the operator permits re-display in a commercial app. Written authorization makes it AUTHORIZED_EMBED; without one it is LINK_ONLY to the operator's page. None registered yet.
+
+### Registered cameras
+
+_No cameras are registered yet._ Until a camera is added here, with its evidence, the API serves none.

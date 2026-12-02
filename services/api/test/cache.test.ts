@@ -25,6 +25,18 @@ describe('MemoryCache', () => {
     await c.set('a', '1', 0);
     expect(await c.get('a')).toBeNull();
   });
+
+  it('setIfAbsent is atomic like Redis SET NX: of many concurrent callers exactly one wins, until the lease expires', async () => {
+    let t = 0;
+    const c = new MemoryCache(100, () => t);
+    const wins = await Promise.all(Array.from({ length: 50 }, (_, i) => c.setIfAbsent('lease', `owner-${i}`, 30)));
+    expect(wins.filter(Boolean)).toHaveLength(1);
+    expect(await c.get('lease')).toBe(`owner-${wins.indexOf(true)}`);
+    t = 29_999;
+    expect(await c.setIfAbsent('lease', 'late', 30)).toBe(false);
+    t = 30_000;
+    expect(await c.setIfAbsent('lease', 'next', 30)).toBe(true);
+  });
 });
 
 describe('Meter', () => {

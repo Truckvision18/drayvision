@@ -48,6 +48,18 @@ export interface MobileConfig {
     /** A detour is only offered if it stays at least this far (m) from the avoided item. */
     detourClearanceM: number;
   };
+  /** Traffic cameras (Phase 8). Images come only from our API, which caches each source. */
+  cameras: {
+    /** Re-ask our API for the cameras along a route this often while the list is open (condition summaries change). */
+    corridorRefreshSeconds: number;
+    /**
+     * Never ask for a camera's still sooner than this, whatever the server says. A guard against
+     * a hot loop: the server already sets next_refresh_at from the source's refresh interval.
+     */
+    minStillRefreshMs: number;
+    /** Re-render the "n min ago" label this often while an image is on screen. */
+    ageTickSeconds: number;
+  };
   /** Parked / moving detection gate (Phases 8, 9, 12). */
   safety: {
     /** Above this speed (m/s) a sample counts as moving. */

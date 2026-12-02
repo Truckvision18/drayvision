@@ -1,5 +1,5 @@
 import { LngLatSchema, type HealthResponse } from '@drayvision/shared';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { meteredCall, stableKey } from '../cache/metered.js';
 import type { AppContext } from '../context.js';
 import { NotFoundError } from '../errors.js';
@@ -9,6 +9,7 @@ import { registerProfileRoutes } from './profiles.js';
 import { registerRoutingRoutes } from './routing.js';
 import { registerSafetyRoutes } from './safety.js';
 import { registerTrafficRoutes } from './traffic.js';
+import { registerCameraRoutes } from './cameras.js';
 import { registerTileRoutes } from './tiles.js';
 import { BadRequestError, parseBBox, parseBody } from './schemas.js';
 
@@ -16,12 +17,6 @@ import { BadRequestError, parseBBox, parseBody } from './schemas.js';
 export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { config, providers, cache, meter, repo, data } = ctx;
   const deps = { cache, meter, config };
-  /**
-   * Base URL the client used to reach us (so an Android emulator on 10.0.2.2 gets URLs it can
-   * resolve). Falls back to config.server.publicBaseUrl when no Host header is present.
-   */
-  const baseOf = (req: FastifyRequest): string =>
-    req.headers.host ? `${req.protocol}://${req.headers.host}` : config.server.publicBaseUrl;
 
   // ---- /health ---------------------------------------------------------------------------
   app.get('/health', async (): Promise<HealthResponse> => {
@@ -44,6 +39,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
         restrictions: data.restrictions.current.version,
         facilities: data.facilitiesVersion,
         rights_registry: RIGHTS_REGISTRY_VERSION,
+        camera_registry: ctx.cameras.registryVersion,
       },
       dependencies,
       time: ctx.now().toISOString(),
@@ -55,26 +51,6 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/meter', async (req) => {
     requireOps(req, config, ctx.env, 'The metering snapshot');
     return meter.snapshot();
-  });
-
-  // ---- /cameras --------------------------------------------------------------------------
-  app.get<{ Querystring: { bbox?: string } }>('/cameras', async (req) => {
-    const base = baseOf(req);
-    const bbox = parseBBox(req.query.bbox, true)!;
-    const r = await meteredCall(deps, { provider: 'cameras', rightsId: providers.cameras.rightsId, key: `list:${bbox.join(',')}` }, () =>
-      providers.cameras.list(bbox),
-    );
-    // Always point clients at OUR image endpoint, never the upstream URL.
-    const cameras = r.value.map((c) => ({ ...c, image_url: `${base}/cameras/${encodeURIComponent(c.id)}/image` }));
-    return { cameras, cached: r.cached };
-  });
-
-  app.get<{ Params: { id: string } }>('/cameras/:id/image', async (req, reply) => {
-    const r = await meteredCall(deps, { provider: 'cameras', rightsId: providers.cameras.rightsId, key: `img:${req.params.id}` }, async () => {
-      const img = await providers.cameras.image(req.params.id);
-      return { contentType: img.contentType, b64: img.body.toString('base64') };
-    });
-    return reply.type(r.value.contentType).send(Buffer.from(r.value.b64, 'base64'));
   });
 
   // ---- /imagery (Know Before You Go previews) --------------------------------------------
@@ -120,4 +96,5 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   registerRoutingRoutes(app, ctx);
   registerSafetyRoutes(app, ctx);
   registerTrafficRoutes(app, ctx);
+  registerCameraRoutes(app, ctx);
 }

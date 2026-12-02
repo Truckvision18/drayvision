@@ -5,12 +5,13 @@ export const test: DeepPartial<AppConfig> = {
   providers: {
     routing: 'mock',
     tolls: 'mock',
-    cameras: 'mock',
     imagery: 'mock',
   },
   requiredEnv: [],
   cache: { backend: 'memory' },
   tiles: { source: 'mock' },
+  // Fixture cameras of every rights status; fast peer polling (no real waits in tests).
+  cameras: { registryFiles: ['services/api/test/fixtures/cameras/registry.json'], peerWaitMs: 200, peerPollMs: 5 },
   // One deterministic mock feed; tests drive the poller by hand (no timers, no network).
   traffic: {
     pollInProcess: false,

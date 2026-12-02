@@ -1,0 +1,51 @@
+{
+  "version": "2026-12-02.1",
+  "sources": [
+    {
+      "id": "ny511",
+      "name": "511NY traffic cameras",
+      "operator": "NYSDOT and partner agencies (each image comes from the camera's operating agency)",
+      "attribution": "powered by 511NY",
+      "official_site_url": "https://511ny.org",
+      "default_rights_status": "LINK_ONLY",
+      "posture": "LINK_ONLY until NYSDOT confirms in writing that camera images may be re-displayed in a commercial app. The 511NY Developer Access Agreement (updated 2026-09-18) covers the data feeds: redistribution and repackaging are allowed, the published or last-updated time must be shown, and attribution is \"powered by 511NY\". It says nothing about camera images, and the 511NY FAQ says \"Camera images come directly from the operating agency.\" Ask the 511NY Program Manager (contact named in the agreement) and each operating agency before marking any 511NY camera AUTHORIZED_EMBED.",
+      "terms_url": "https://511ny.org/help",
+      "rights_id": "ny511",
+      "inventory": "511NY data feed \"Camera inventory (XML)\" (511NY For Developers page). Access is key-gated: Data Feed Request Form, reviewed weekly. The feed's documentation is sent on approval, so there is no importer until the key and documentation arrive; the format is not guessed. Until then, cameras are registered one at a time.",
+      "min_refresh_interval_s": 30,
+      "rate_limit": null,
+      "mock": false
+    },
+    {
+      "id": "njdot",
+      "name": "NJDOT traffic cameras (511NJ)",
+      "operator": "NJDOT and partner agencies (511NJ shows cameras on NJ Interstates, the NJ Turnpike and the Garden State Parkway)",
+      "attribution": "Source: 511NJ / NJDOT",
+      "official_site_url": "https://511nj.org",
+      "default_rights_status": "LINK_ONLY",
+      "posture": "LINK_ONLY until NJDOT authorizes commercial re-display in writing. NJDOT's NJ511 page (nj.gov/transportation/commuter/511/web.shtm) says clicking a camera shows \"the most recent camera image\" and \"Images on this page are refreshed approximately every 30 seconds.\" Section F of the NJ.gov Legal Statement lets anyone \"view, copy or distribute State information found here\" without obligation, unless a restriction is stated. It also warns that the State \"makes no warranty that materials contained herein are free of Copyright or Trademark claims\". It does not address the camera images shown on 511nj.org, some of which come from other agencies (NJ Turnpike Authority roads). No 511NJ terms of use for camera images were found. Recorded video is a separate NJDOT process (Traffic Camera Video Log Request Form).",
+      "terms_url": "https://www.nj.gov/nj/legal.shtml",
+      "rights_id": null,
+      "inventory": "No developer camera feed found. Cameras are registered one at a time from NJDOT's public camera pages, each checked individually.",
+      "min_refresh_interval_s": 30,
+      "rate_limit": null,
+      "mock": false
+    },
+    {
+      "id": "port-approach",
+      "name": "Port-approach public cameras (NY/NJ terminals)",
+      "operator": "Varies by camera (terminal operators, port authority); recorded on each camera",
+      "attribution": "Image: camera operator (named on each camera)",
+      "official_site_url": null,
+      "default_rights_status": "LINK_ONLY",
+      "posture": "Each camera is verified individually before it is registered: who operates it, whether its image is public, and whether the operator permits re-display in a commercial app. Written authorization makes it AUTHORIZED_EMBED; without one it is LINK_ONLY to the operator's page. None registered yet.",
+      "terms_url": null,
+      "rights_id": null,
+      "inventory": "Manual: one camera at a time, each with its operator's terms recorded as evidence.",
+      "min_refresh_interval_s": 30,
+      "rate_limit": null,
+      "mock": false
+    }
+  ],
+  "cameras": []
+}

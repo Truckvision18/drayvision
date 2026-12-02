@@ -22,6 +22,10 @@ export const ApiErrorCodeSchema = z.enum([
   'DATASET_VERSION_UNAVAILABLE',
   'REPORT_NOT_PARKED',
   'REPORT_STATE_CONFLICT',
+  /** Phase 8: the camera is not in the camera rights registry — it cannot be served. */
+  'CAMERA_NOT_REGISTERED',
+  /** Phase 8: the camera may be linked to (official page), never embedded. */
+  'CAMERA_LINK_ONLY',
   'INTERNAL',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;

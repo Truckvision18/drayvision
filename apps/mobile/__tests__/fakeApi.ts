@@ -6,6 +6,8 @@ import {
   HazardReportCreateSchema,
   TruckProfileCreateSchema,
   TRAFFIC_DISCLAIMER,
+  type CameraCorridorResponse,
+  type CameraStill,
   type TrafficCorridorResponse,
   TruckProfileSchema,
   type Facility,
@@ -24,7 +26,7 @@ import {
 } from '@drayvision/shared';
 import { ApiError, type DrayVisionApi } from '../src/api/client';
 import type { KeyValueStore } from '../src/profiles/ProfileContext';
-import { estimatedToll, lRoute, response } from './fixtures';
+import { estimatedToll, lRoute, okStill, response } from './fixtures';
 
 /**
  * In-memory stand-in for the DrayVision API with the SAME profile rules as the server:
@@ -39,6 +41,11 @@ export function fakeApi(initial: TruckProfile[] = []) {
   const trafficCorridor = jest.fn(
     async (): Promise<TrafficCorridorResponse> => ({ on_route: [], speeds: [], feeds: [], disclaimer: TRAFFIC_DISCLAIMER, as_of: '2026-11-30T21:00:00.000Z' }),
   );
+  // Phase 8: no cameras on the route unless a test says so; any still asked for is a fresh image.
+  const cameraCorridor = jest.fn(
+    async (_geometry: RouteResponse['routes'][number]['geometry'], _fromAlongM: number): Promise<CameraCorridorResponse> => ({ cameras: [], registry_version: 'test-cameras-1', as_of: '2026-11-06T12:00:00.000Z' }),
+  );
+  const cameraStill = jest.fn(async (id: string): Promise<CameraStill> => okStill(id));
   const route = jest.fn(async (req: RouteRequest): Promise<RouteResponse> => {
     const p = profiles.find((x) => x.id === req.truck_profile_id);
     if (!p) throw new ApiError(404, { error: 'PROFILE_NOT_FOUND', message: 'not found' });
@@ -103,6 +110,8 @@ export function fakeApi(initial: TruckProfile[] = []) {
     myHazardReports: jest.fn(async () => [...reports]),
     traffic: jest.fn(async () => overlays.traffic),
     cameras: jest.fn(async () => []),
+    cameraCorridor,
+    cameraStill,
     facilities: jest.fn(async () => overlays.facilities),
     sponsored: jest.fn(async () => overlays.sponsored),
     route,
@@ -137,6 +146,8 @@ export function fakeApi(initial: TruckProfile[] = []) {
     api,
     route,
     trafficCorridor,
+    cameraCorridor,
+    cameraStill,
     /** Flip the server's tile-source flag (what ops would do in config). */
     setTileSource: (source: TileConfig['source']) => {
       tile = tileConfigFixture(source);

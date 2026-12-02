@@ -31,7 +31,7 @@ export interface RightsEntry {
   notes: string;
 }
 
-export const RIGHTS_REGISTRY_VERSION = '2026-11-30.3';
+export const RIGHTS_REGISTRY_VERSION = '2026-12-02.1';
 
 export const rightsRegistry: readonly RightsEntry[] = [
   {
@@ -105,7 +105,7 @@ export const rightsRegistry: readonly RightsEntry[] = [
     attribution: 'powered by 511NY',
     termsUrl: 'https://511ny.org/help',
     notes:
-      'Read 2026-11-30 — 511NY Developer Access Agreement (511ny.org "For Developers", updated 2026-09-18): access by request form (reviewed weekly), no fee; data may be redistributed, enhanced, repackaged; the substance of a report may not be altered; the published / last-updated time MUST be displayed wherever the data is presented; the "as is" disclaimer is to be passed on; attribution permitted as "powered by 511NY" with the 511NY logo and a link to 511NY.org (logo assets come from NYSDOT); "511NY" may not be used in our product branding. Developer help: key required; throttling 10 calls / 60 s. Becomes verified once NYSDOT approves our access request. Camera image re-display terms are a Phase 8 question.',
+      'Read 2026-11-30 — 511NY Developer Access Agreement (511ny.org "For Developers", updated 2026-09-18): access by request form (reviewed weekly), no fee; data may be redistributed, enhanced, repackaged; the substance of a report may not be altered; the published / last-updated time MUST be displayed wherever the data is presented; the "as is" disclaimer is to be passed on; attribution permitted as "powered by 511NY" with the 511NY logo and a link to 511NY.org (logo assets come from NYSDOT); "511NY" may not be used in our product branding. Developer help: key required; throttling 10 calls / 60 s. Becomes verified once NYSDOT approves our access request. Camera images (Phase 8, read 2026-12-02): the agreement does not mention them and the 511NY FAQ says "Camera images come directly from the operating agency" — so 511NY cameras are LINK_ONLY in the camera registry until NYSDOT (and the operating agency) confirm re-display in writing.',
   },
   {
     id: 'nj511-rss',
@@ -121,7 +121,7 @@ export const rightsRegistry: readonly RightsEntry[] = [
     attribution: 'Source: 511NJ',
     termsUrl: null,
     notes:
-      'Read 2026-11-30: the RSS feeds are public (511nj.org/client/rest/rss/RSSActiveIncidents, RSSActiveConstruction) and the channel says "Copyright 511nj.org". No terms of use for reuse could be found. Treated as NOT cleared for commercial display: pilot/prod refuse it (unverified) until NJDOT confirms reuse terms in writing. Camera imagery is separate (Phase 8).',
+      'Read 2026-11-30: the RSS feeds are public (511nj.org/client/rest/rss/RSSActiveIncidents, RSSActiveConstruction) and the channel says "Copyright 511nj.org". No terms of use for reuse could be found. Treated as NOT cleared for commercial display: pilot/prod refuse it (unverified) until NJDOT confirms reuse terms in writing. Camera imagery is governed by the camera registry (source `njdot`: LINK_ONLY until NJDOT authorizes re-display).',
   },
   {
     id: 'google-imagery',

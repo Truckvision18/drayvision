@@ -1,4 +1,4 @@
-import type { Camera, CompleteTruckProfile, EngineRoute, LineCoordinates, LngLat } from '@drayvision/shared';
+import type { CompleteTruckProfile, EngineRoute, LngLat } from '@drayvision/shared';
 import type { TollProvider } from './tolls/types.js';
 import { HttpError } from '../errors.js';
 
@@ -58,13 +58,6 @@ export type { TollProvider, TollQuote } from './tolls/types.js';
 export { TollUnavailableError } from './tolls/types.js';
 
 
-export interface CameraProvider {
-  readonly name: string;
-  readonly rightsId: string;
-  list(bbox: BBox): Promise<Camera[]>;
-  image(cameraId: string): Promise<BinaryResource>;
-}
-
 export interface ImageryProvider {
   readonly name: string;
   readonly rightsId: string;
@@ -74,7 +67,6 @@ export interface ImageryProvider {
 export interface Providers {
   routing: RoutingProvider;
   tolls: TollProvider;
-  cameras: CameraProvider;
   imagery: ImageryProvider;
 }
 

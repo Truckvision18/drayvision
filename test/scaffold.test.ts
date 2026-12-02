@@ -133,3 +133,40 @@ describe('one mapping SDK for the whole app', () => {
     expect(loc).not.toMatch(/\b(Map|Camera|Layer|GeoJSONSource|Marker)\b.*from '@maplibre/);
   });
 });
+
+describe('one parked-only gate for the whole app (Phase 8)', () => {
+  const src = join(root, 'apps/mobile/src');
+  const rel = (f: string) => f.slice(src.length + 1).split('\\').join('/');
+  const files = walk(src).filter((f) => /\.(ts|tsx)$/.test(f));
+
+  it('cameras, previews, uploads, sponsored content, profile editing and the navigation-only shell all use safety/parkedGate', () => {
+    const uses: Array<[string, RegExp]> = [
+      ['cameras/CameraStill.tsx', /useParkedGate\('cameras'\)/],
+      ['cameras/RouteCameras.tsx', /<ParkedOnly surface="cameras">/],
+      ['map/MapLayersContext.tsx', /useParkedGate\('cameras'\)/],
+      ['components/PreviewGallery.tsx', /<ParkedOnly surface="previews">/],
+      ['screens/ReportsScreen.tsx', /useParkedGate\('uploads'\)/],
+      ['map/MapLayersContext.tsx', /useParkedGate\('sponsored'\)/],
+      ['screens/ProfileEditor.tsx', /surface="profile-edit"/],
+      ['App.tsx', /useNavigationOnly\(\)/],
+    ];
+    for (const [file, use] of uses) {
+      const code = read(`apps/mobile/src/${file}`);
+      expect({ file, imports: /from '\.{1,2}\/safety\/parkedGate'/.test(code), uses: use.test(code) }).toEqual({ file, imports: true, uses: true });
+    }
+  });
+
+  it('no other module decides what "parked" unlocks', () => {
+    const offenders = files
+      .filter((f) => !['safety/parkedGate.tsx', 'safety/motionGate.ts'].includes(rel(f)))
+      .filter((f) => /['"`]parked['"`]|MotionGateContext|isAllowed\(|useMotionState/.test(readFileSync(f, 'utf8')))
+      .map(rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it('camera images reach the app only through our API: one still call, no image URLs from the camera source', () => {
+    const cameraCode = files.filter((f) => rel(f).startsWith('cameras/')).map((f) => readFileSync(f, 'utf8')).join('\n');
+    expect(cameraCode).toMatch(/api\.cameraStill\(/);
+    expect(cameraCode).not.toMatch(/still_url|fetch\(|uri: camera\./);
+  });
+});

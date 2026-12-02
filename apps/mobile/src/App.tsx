@@ -3,12 +3,9 @@ import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ApiProvider } from './api/ApiContext';
 import { api as defaultApi, type DrayVisionApi } from './api/client';
-import {
-  LocationProvider,
-  useLocation,
-  type LocationSource,
-} from './location/LocationContext';
+import { LocationProvider, type LocationSource } from './location/LocationContext';
 import { NavProvider, useNav } from './navigation/NavContext';
+import { useNavigationOnly } from './safety/parkedGate';
 import type { Speaker } from './navigation/voice';
 import { MapLayersProvider } from './map/MapLayersContext';
 import { TileConfigProvider } from './map/TileConfigContext';
@@ -86,17 +83,13 @@ export default function App({
 function Shell() {
   const [tab, setTab] = useState<TabKey>('plan');
   const { state } = useNav();
-  const { motion } = useLocation();
   useEffect(() => {
     if (state.phase === 'navigating') setTab('navigate');
   }, [state.phase]);
-  // While driving a trip, the app is navigation only: no other tabs (cameras, previews,
-  // facilities, sponsored places, profile editing) until the truck is confirmed parked.
-  const driving =
-    (state.phase === 'navigating' ||
-      state.phase === 'rerouting' ||
-      (state.phase === 'no-safe-route' && state.during === 'reroute')) &&
-    motion !== 'parked';
+  // The shared parked gate: while a navigation session is active and the truck isn't confirmed
+  // parked, the app is navigation only. Cameras, previews, facilities, sponsored places and
+  // profile editing are all replaced by the navigation UI.
+  const driving = useNavigationOnly();
   const screen = (() => {
     if (driving) return <NavigateScreen />;
     switch (tab) {

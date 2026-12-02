@@ -10,6 +10,7 @@ import type { MapUsageStore } from './tiles/usage.js';
 import type { ValidationLogStore } from './safety/log.js';
 import type { HazardReportStore } from './reports/repo.js';
 import type { TrafficService } from './providers/traffic/service.js';
+import type { CameraService } from './providers/cameras/service.js';
 
 /** Everything a route handler needs. Built once at boot; fully injectable for tests. */
 export interface AppContext {
@@ -31,6 +32,8 @@ export interface AppContext {
   hazardReports: HazardReportStore;
   /** Live traffic from the worker's feed snapshots (Phase 7) — never calls a source. */
   traffic: TrafficService;
+  /** Traffic cameras from the camera rights registry (Phase 8); stills proxied + cached per refresh interval. */
+  cameras: CameraService;
   /** Process environment (tile config reads deployment flags / keys from it). */
   env: NodeJS.ProcessEnv;
   build: { version: string; gitSha: string };

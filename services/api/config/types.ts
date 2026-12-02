@@ -52,7 +52,6 @@ export const configSchema = z.object({
     routing: z.enum(['mock', 'valhalla', 'graphhopper']),
     /** Toll provider registry id (providers/tolls/registry.ts): 'mock', 'tollsmart', or any registered adapter. */
     tolls: z.string().min(1),
-    cameras: z.enum(['mock', 'ny511']),
     imagery: z.enum(['mock', 'google']),
   }),
   /** Env vars that must be non-empty for this environment; checked at startup and by `make smoke`. */
@@ -163,9 +162,37 @@ export const configSchema = z.object({
     /** Reports per account per UTC day (abuse control). */
     maxPerAccountPerDay: positiveInt,
   }),
+  /**
+   * Traffic cameras (Phase 8). Cameras come ONLY from the camera rights registry files; the API
+   * serves nothing else. Embedded stills are fetched server-side — at most once per camera per
+   * registered refresh interval, however many devices ask — and devices never reach a source.
+   */
+  cameras: z.object({
+    /** Registry files, merged (ids unique across files). Relative to the repo root. */
+    registryFiles: z.array(z.string().min(1)).min(1),
+    /** Sources switched off right now (e.g. an agency asked us to stop): their cameras vanish everywhere. */
+    disabledSources: z.array(z.string()),
+    /** Floor on every camera's registered refresh interval (s) — protects sources. */
+    minRefreshIntervalSeconds: positiveInt,
+    /** Cameras within this distance of a route are on it (m). */
+    corridorBufferM: z.number().positive(),
+    /** Most cameras in one corridor response (nearest-first). */
+    maxCorridorResults: positiveInt,
+    /** Traffic reports within this distance of a camera make its condition summary (m). */
+    conditionRadiusM: z.number().positive(),
+    /** An image older than this (by its timestamp) is never shipped: STALE instead (s). */
+    maxImageAgeSeconds: positiveInt,
+    /** Largest still the proxy accepts (bytes). */
+    maxImageBytes: positiveInt,
+    /** Upstream fetch timeout (ms). */
+    fetchTimeoutMs: positiveInt,
+    /** When another API instance holds a camera's fetch lease, wait up to this long for its image (ms). */
+    peerWaitMs: z.number().int().nonnegative(),
+    /** Poll interval while waiting for that image (ms). */
+    peerPollMs: positiveInt,
+  }),
   refresh: z.object({
     feeds511Seconds: positiveInt,
-    camerasSeconds: positiveInt,
     facilitiesSeconds: positiveInt,
     waitTimesSeconds: positiveInt,
   }),

@@ -1,7 +1,14 @@
 import {
   COVERAGE_NOTICE,
+  CameraStillSchema,
+  EmbedCameraSchema,
+  LinkOnlyCameraSchema,
   RouteSchema,
   TruckProfileSchema,
+  type CameraOnRoute,
+  type CameraStill,
+  type EmbedCamera,
+  type LinkOnlyCamera,
   type Route,
   type RouteResponse,
   type SafetyStatus,
@@ -150,3 +157,67 @@ export const refusal = (): RouteResponse => ({
 
 /** Latitude offset for N metres north (≈ 111.2 km per degree). */
 export const north = (m: number): number => m / 111_195;
+
+// ---- Phase 8 cameras: as the server returns them, validated against the shared schemas ------
+
+const fixtureSource = { id: 'fixture-dot', name: 'Fixture DOT cameras', operator: 'Fixture DOT', attribution: 'Image: Fixture DOT' };
+
+/** An AUTHORIZED_EMBED camera: its image comes from our API's still endpoint. */
+export function embedCamera(id: string, over: Partial<EmbedCamera> = {}): EmbedCamera {
+  return EmbedCameraSchema.parse({
+    id,
+    name: `Camera ${id}`,
+    kind: 'BRIDGE',
+    category: 'HIGHWAY_BRIDGE_TUNNEL',
+    location: { lng: 0, lat: 0.004 },
+    roadway: 'I-95',
+    direction: 'Northbound',
+    heading_deg: null,
+    source: fixtureSource,
+    condition: null,
+    display: 'EMBED',
+    still_url: `http://api.test/cameras/${encodeURIComponent(id)}/still`,
+    refresh_interval_s: 30,
+    official_page_url: null,
+    ...over,
+  });
+}
+
+/** A LINK_ONLY camera: name, location, conditions and the official page. Never an image. */
+export function linkCamera(id: string, over: Partial<LinkOnlyCamera> = {}): LinkOnlyCamera {
+  return LinkOnlyCameraSchema.parse({
+    id,
+    name: `Camera ${id}`,
+    kind: 'TUNNEL',
+    category: 'HIGHWAY_BRIDGE_TUNNEL',
+    location: { lng: 0.002, lat: 0.01 },
+    roadway: 'Holland Tunnel',
+    direction: null,
+    heading_deg: null,
+    source: { ...fixtureSource, id: 'fixture-link', attribution: 'Source: Fixture Link DOT' },
+    condition: null,
+    display: 'LINK_ONLY',
+    official_page_url: `https://cams.fixture.test/pages/${encodeURIComponent(id)}`,
+    ...over,
+  });
+}
+
+export const onRoute = (camera: EmbedCamera | LinkOnlyCamera, distance_along_route_m: number, offset_m = 20): CameraOnRoute => ({ camera, distance_along_route_m, offset_m });
+
+/** A 1×1 PNG. */
+export const TINY_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+/** An OK still: the image AND its timestamp, as GET /cameras/:id/still returns them. */
+export function okStill(id: string, over: { timestamp?: string; timestamp_kind?: 'CAPTURED' | 'RETRIEVED'; next_refresh_at?: string; attribution?: string } = {}): CameraStill {
+  const now = Date.now();
+  return CameraStillSchema.parse({
+    status: 'OK',
+    camera_id: id,
+    image: { content_type: 'image/png', data_base64: TINY_PNG_BASE64 },
+    timestamp: over.timestamp ?? new Date(now - 20_000).toISOString(),
+    timestamp_kind: over.timestamp_kind ?? 'CAPTURED',
+    retrieved_at: new Date(now - 5_000).toISOString(),
+    attribution: over.attribution ?? 'Image: Fixture DOT',
+    next_refresh_at: over.next_refresh_at ?? new Date(now + 30_000).toISOString(),
+  });
+}

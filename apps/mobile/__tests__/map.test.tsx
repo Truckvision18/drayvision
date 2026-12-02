@@ -127,23 +127,30 @@ describe('layers: z-order and toggles', () => {
     (Dimensions.get as jest.Mock).mockRestore();
   });
 
-  it('cameras only ever show while parked — and are not even fetched while moving', async () => {
+  it('cameras and sponsored places only ever show while parked (shared gate), and are not even fetched until then', async () => {
     const { gps, server } = await boot();
     fireEvent.press(screen.getByTestId('layers-button'));
     fireEvent(screen.getByTestId('toggle-cameras'), 'valueChange', true);
-    expect(screen.getByText('Parked only')).toBeTruthy();
-    expect(visibility('dv-cameras')).toBe('none');
+    expect(screen.getByTestId('layer-blocked-cameras').props.children).toBe('Parked only');
+    expect(screen.getByTestId('layer-blocked-sponsored').props.children).toBe('Parked only');
+    expect([visibility('dv-cameras'), visibility('dv-sponsored-pin'), visibility('dv-sponsored-label')]).toEqual(['none', 'none', 'none']);
     fireEvent(screen.getByTestId('map-view'), 'regionDidChange', { nativeEvent: { bounds: [-74.2, 40.6, -74.0, 40.8] } });
     await act(async () => {
       await new Promise<void>((r) => setTimeout(() => r(), 700));
     });
     expect(server.api.cameras).not.toHaveBeenCalled();
+    expect(server.api.sponsored).not.toHaveBeenCalled();
+    expect(server.api.restrictions).toHaveBeenCalled(); // safety layers are never gated
     await gps.park();
     expect(visibility('dv-cameras')).toBe('visible');
+    expect(visibility('dv-sponsored-pin')).toBe('visible');
+    expect(screen.queryByTestId('layer-blocked-cameras')).toBeNull();
+    await waitFor(() => expect(server.api.cameras).toHaveBeenCalledWith([-74.2, 40.6, -74.0, 40.8]));
   });
 
   it('fetches overlay data for the visible area, only for layers that are on', async () => {
-    const { server } = await boot();
+    const { server, gps } = await boot();
+    await gps.park(); // sponsored places are parked-only
     fireEvent(screen.getByTestId('map-view'), 'regionDidChange', { nativeEvent: { bounds: [-74.2, 40.6, -74.0, 40.8] } });
     await waitFor(() => expect(server.api.restrictions).toHaveBeenCalledWith([-74.2, 40.6, -74.0, 40.8]));
     expect(server.api.traffic).toHaveBeenCalled();

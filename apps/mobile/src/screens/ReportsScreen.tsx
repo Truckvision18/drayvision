@@ -7,7 +7,7 @@ import { Button, Chip } from '../components/ui';
 import { useLocation } from '../location/LocationContext';
 import { useNav } from '../navigation/NavContext';
 import { activeRoute } from '../navigation/navState';
-import { isAllowed } from '../safety/motionGate';
+import { useParkedGate } from '../safety/parkedGate';
 import { colors, space, touch } from '../theme';
 
 const KINDS: Array<{ kind: HazardReportKind; label: string }> = [
@@ -30,7 +30,7 @@ const STATUS_TEXT: Record<HazardReport['status'], string> = {
  */
 export function ReportsScreen() {
   const api = useApi();
-  const { motion, fix } = useLocation();
+  const { fix } = useLocation();
   const { state } = useNav();
   const [kind, setKind] = useState<HazardReportKind>('WRONG_CLEARANCE');
   const [feet, setFeet] = useState('');
@@ -40,7 +40,7 @@ export function ReportsScreen() {
   const [sending, setSending] = useState(false);
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
   const [mine, setMine] = useState<HazardReport[]>([]);
-  const parked = isAllowed('contribute', motion);
+  const parked = useParkedGate('uploads').open;
 
   const refresh = useCallback(() => {
     api.myHazardReports().then(setMine, () => undefined);

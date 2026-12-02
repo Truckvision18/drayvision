@@ -47,7 +47,9 @@ a link. Then set the matching `budgets.unitCostUsd.<provider>` in config.
 | MapTiler (Flex) | Vector tiles / styles (via `/tiles` proxy) | per 1k API requests (request-billed: see §3a) | **$0.15 / 1k** extra requests; plan **$30 / month** | **500k requests + 25k sessions / month** on Flex (Free plan: non-commercial only) | maptiler.com/cloud/pricing | 2026-11-06 | read from the public page — confirm on the account's own plan page |
 | Tollsmart | Toll estimates (Phase 6) | per API call (tiered plans: 1 HTTPS request = 1 call; Google pay-as-you-go: origin + destination = 3 usage units; OSM = 1 unit) | **not public**: tier prices and the extra-query rate are only shown in the Developer Console | **30-day free trial per API** (Google and OSM each); trial allowance only in the console | developer.tollsmart.com (About, Q&A, Terms) | 2026-11-30 | read from the public pages; prices need a console account (registration token from Tollsmart) |
 | Google Maps Platform | Imagery previews (Phase 9) | per 1k requests | _unverified_ | _unverified_ | — | — | — |
-| 511NY | Traffic events (Phase 7); camera inventory (Phase 8) | per API call (key required) | **no fee** ("There is no fee for access to the 511NY data feeds") | n/a; throttled to **10 calls per 60 s** | 511NY Developer Access Agreement (updated 2026-09-18) + developer help | 2026-11-30 | read from 511ny.org's official pages; access is by request form, reviewed weekly |
+| 511NY | Traffic events (Phase 7); camera inventory feed (Phase 8) | per API call (key required) | **no fee** ("There is no fee for access to the 511NY data feeds") | n/a; throttled to **10 calls per 60 s** | 511NY Developer Access Agreement (updated 2026-09-18) + developer help | 2026-11-30 | read from 511ny.org's official pages; access is by request form, reviewed weekly. Camera **images** are not fetched: 511NY cameras are LINK_ONLY (RIGHTS.md) |
+| NJDOT / 511NJ cameras | Traffic camera images (Phase 8) | per image request | none charged (public pages, no key) | n/a; NJ511 page: images "refreshed approximately every 30 seconds" | nj.gov/transportation/commuter/511/web.shtm; NJ.gov Legal Statement | 2026-12-02 | read from NJDOT's official pages. Not fetched: LINK_ONLY until NJDOT authorizes commercial re-display |
+| Port-approach cameras | Traffic camera images (Phase 8) | per operator | _per operator; none registered_ | — | each operator's own terms | — | registered one camera at a time with its terms as evidence |
 | 511NJ | Incident + construction RSS (Phase 7) | per request | none charged (public RSS, no key) | n/a; channel `<ttl>` 1 minute | 511nj.org/client/rest/rss/… | 2026-11-30 | observed; reuse terms not found (rights entry unverified) |
 | Valhalla (self-hosted) | Routing compute | per month (instance size) | _unverified_ | n/a | — | — | — |
 | FHWA NBI / NYC DOT Low Bridges | Restriction data (Phase 5) | per download | none charged (public download, no key) | n/a | fhwa.dot.gov/bridge/nbi, data.cityofnewyork.us rn6h-i66u | 2026-11-30 | observed while downloading; licence terms tracked in RIGHTS.md |
@@ -161,6 +163,17 @@ what the public pages say today:
   provider's terms allow it; priced only for routes the safety layer didn't reject; every call
   metered per day with an alert threshold (`budgets.dailyCallAlert.tolls`) on `/meter`; a
   failing provider is not called again during `tolls.failureBackoffSeconds`.
+- **Traffic cameras** (Phase 8): images are fetched server-side, only for `AUTHORIZED_EMBED`
+  cameras.
+  - Each camera is fetched at most once per refresh interval across ALL API instances (a lease
+    in the shared cache) and within each source's rate limit.
+  - Devices read our cache and never call a source. A load test proves 1 device and 300
+    devices cause the same number of upstream fetches.
+  - Every fetch is metered (`cameras`). At the budget hard stop, the last good image is served
+    (within `cameras.maxImageAgeSeconds`) and the source isn't called.
+  - `LINK_ONLY` cameras cost nothing: no fetch, just a link to the official page.
+  - No camera source charges a fee today. Our own cost is egress: each still a device views is
+    served from our cache. Phase 13 measures it.
 - **Map tiles**: request-weighted metering per device per day (`/usage/maps`), no
   server-side cache for MapTiler, private device cache, corridor-only prefetch (when allowed),
   budget hard stop, and a config flag (`TILE_SOURCE` / `TILE_DELIVERY`) to move to self-hosted
@@ -175,3 +188,4 @@ what the public pages say today:
 | 2026-12-02 | 511NY Developer Access Agreement read (no fee; 10 calls / 60 s throttle; published time must be shown). 511NJ RSS observed (no fee; terms not found). | build |
 | 2026-11-30 | Tollsmart trial, billing and caching terms read from developer.tollsmart.com; prices not public (console only). Toll caching follows the rights registry (Tollsmart: none). Daily toll-call alert threshold added. | build |
 | 2026-11-30 | Phase 5 restriction sources (FHWA NBI, NYC DOT Low Bridges) downloaded without charge or key. Tolls are no longer priced for routes the safety layer rejects. | build |
+| 2026-12-02 | Phase 8 cameras: NJDOT's NJ511 page and NJ.gov Legal Statement read (no fee, ~30 s refresh, no commercial re-display grant). No camera source is fetched yet (all LINK_ONLY), so there's no upstream cost. Proxy fetches are capped at one per camera per refresh interval fleet-wide, and metered. | build |

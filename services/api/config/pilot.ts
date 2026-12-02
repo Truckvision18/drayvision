@@ -8,7 +8,6 @@ import type { AppConfig, DeepPartial } from './types.js';
 export const pilot: DeepPartial<AppConfig> = {
   providers: {
     tolls: 'tollsmart',
-    cameras: 'ny511',
     imagery: 'google',
   },
   requiredEnv: [

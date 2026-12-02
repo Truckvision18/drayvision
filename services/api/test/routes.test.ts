@@ -211,13 +211,6 @@ describe('feeds and facilities', () => {
     expect((await app.inject({ url: '/traffic?bbox=-74.1,40.6,-73.9,40.8' })).json()).toMatchObject({ items: [], feeds: [{ feed_id: 'mock', status: 'NEVER' }] });
   });
 
-  it('GET /cameras rewrites image URLs to our API, never upstream', async () => {
-    const { app } = testApp();
-    const body = (await app.inject({ url: '/cameras?bbox=-74.1,40.6,-73.9,40.8', headers: { host: '10.0.2.2:8080' } })).json();
-    expect(body.cameras[0].image_url).toBe('http://10.0.2.2:8080/cameras/mock-cam-1/image');
-    expect((await app.inject({ url: '/cameras/mock-cam-1/image' })).headers['content-type']).toBe('image/png');
-  });
-
   it('GET /facilities (bbox over truck entrances), /facilities/:id, /ports', async () => {
     const { app } = testApp();
     expect((await app.inject({ url: '/facilities' })).json().facilities).toHaveLength(2);

@@ -139,6 +139,14 @@ export function navReducer(s: NavState, e: NavEvent): NavState {
   }
 }
 
+/**
+ * An active navigation session: driving a trip, rerouting, or a reroute that found no safe route.
+ * Paired with motion in safety/parkedGate: an active session that isn't parked is navigation only.
+ */
+export function inNavigationSession(s: NavState): boolean {
+  return s.phase === 'navigating' || s.phase === 'rerouting' || (s.phase === 'no-safe-route' && s.during === 'reroute');
+}
+
 /** The route currently drawn on the map, if any. */
 export function activeRoute(s: NavState): Route | null {
   switch (s.phase) {

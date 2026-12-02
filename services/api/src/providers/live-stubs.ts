@@ -1,4 +1,4 @@
-import { ProviderNotImplementedError, type CameraProvider, type ImageryProvider } from './types.js';
+import { ProviderNotImplementedError, type ImageryProvider } from './types.js';
 
 /**
  * Live provider shells. Each validates its credentials at construction (so a misconfigured
@@ -8,20 +8,6 @@ import { ProviderNotImplementedError, type CameraProvider, type ImageryProvider 
 function requireKey(name: string, value: string | undefined): string {
   if (!value) throw new Error(`${name} is required for this provider`);
   return value;
-}
-
-export class Ny511Cameras implements CameraProvider {
-  readonly name = 'ny511';
-  readonly rightsId = 'ny511';
-  constructor(env: NodeJS.ProcessEnv) {
-    requireKey('NY511_API_KEY', env.NY511_API_KEY);
-  }
-  async list(): Promise<never> {
-    throw new ProviderNotImplementedError('511NY cameras', 'Phase 8');
-  }
-  async image(): Promise<never> {
-    throw new ProviderNotImplementedError('511NY cameras', 'Phase 8');
-  }
 }
 
 export class GoogleImagery implements ImageryProvider {

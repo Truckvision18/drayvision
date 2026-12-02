@@ -95,8 +95,8 @@ The app opens to an empty map on the **Plan** screen. The map style comes from
 ### `/health`
 
 `/health` returns `status`, `version`, `git_sha`, `environment`, and
-`data_versions.{routing_graph, restrictions, facilities, rights_registry}`. It also returns
-`dependencies.{db, cache, routing}`.
+`data_versions.{routing_graph, restrictions, facilities, rights_registry, camera_registry}`. It
+also returns `dependencies.{db, cache, routing}`.
 
 - `routing_graph` is the OSM extract date recorded by `build-tiles.sh`, or `not-built`.
 - Until Phase 4 builds a graph, `routing` reports `down` and the status is `degraded`. db and
@@ -104,8 +104,7 @@ The app opens to an empty map on the **Plan** screen. The map style comes from
 
 ### API routes
 
-Public: `/health`, `/meter`, `/traffic?bbox=`, `/cameras?bbox=`, `/cameras/:id/image`,
-`/imagery/preview`, `/facilities[?bbox=]`, `/facilities/:id`, `/ports`, `/sponsored[?bbox=]`,
+Public: `/health`, `/meter`, `/traffic?bbox=`, `/imagery/preview`, `/facilities[?bbox=]`, `/facilities/:id`, `/ports`, `/sponsored[?bbox=]`,
 `/tiles/style.json`, `/tiles/proxy/*`.
 
 Per account (see [Truck profiles](#truck-profiles)): `/profiles…`, `POST /route`,
@@ -114,7 +113,9 @@ Per account (see [Truck profiles](#truck-profiles)): `/profiles…`, `POST /rout
 
 Traffic (Phase 7): `GET /traffic?bbox=`, `POST /traffic/corridor`.
 
-Ops (need `x-ops-token` outside dev/test): `GET /meter`, `GET /traffic/feeds`, `GET /usage/maps`, `POST /safety/replay`,
+Cameras (Phase 8): `GET /cameras?bbox=`, `POST /cameras/corridor`, `GET /cameras/:id/still`.
+
+Ops (need `x-ops-token` outside dev/test): `GET /meter`, `GET /traffic/feeds`, `GET /cameras/registry`, `GET /usage/maps`, `POST /safety/replay`,
 `GET /safety/validations?route_id=`, `GET|POST /review/hazard-reports…`.
 
 Every request and response body is defined once in `packages/shared` as a zod schema, and the
@@ -122,8 +123,9 @@ TypeScript types are derived from it. Every error is `{ error: CODE, message }` 
 `services/api/test/contract.test.ts` calls every endpoint and validates each payload against
 its shared schema.
 
-Live tolls, 511NY and Google imagery are shells for now: they check their keys at boot and
-return `501` until their phase lands. MapTiler (tiles) and Valhalla (routing) are wired.
+Google imagery is a shell for now: it checks its key at boot and returns `501` until Phase 9.
+MapTiler (tiles), Valhalla (routing) and the 511 traffic feeds are wired. Cameras have no
+provider shell: a camera exists only if it is in the camera rights registry (Phase 8).
 
 `POST /route` takes a `RouteRequest`: `origin`, either `destination_facility_id` or
 `destination_coords`, `truck_profile_id` and `departure_time`. A facility destination is
@@ -243,6 +245,51 @@ as inches typed into a metres field.
 **Database:** existing local databases need migration 002 (`make migrate`). New ones get it
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
+
+## Phase 8: traffic cameras (authorized feeds only, parked-only viewing)
+
+- **Rights registry first, cameras second** (`services/api/src/rights/cameras.ts`):
+  - Every camera is a record in `data/cameras/registry.json`: `camera_id`, source, location,
+    `rights_status` (`AUTHORIZED_EMBED` | `LINK_ONLY` | `DO_NOT_USE`), `rights_evidence` (who
+    authorized it, terms URL or agreement), `recorded_at`, `refresh_interval_s`.
+  - The registry is validated at boot. For example, `AUTHORIZED_EMBED` needs written
+    authorization and an https image URL, `LINK_ONLY` needs the official page and no image
+    URL, and mock sources are refused outside dev/test. A bad registry stops the API.
+  - `decideCamera()` is the only way to a camera. An unregistered camera is `404
+    CAMERA_NOT_REGISTERED`, `DO_NOT_USE` (or a source switched off in
+    `cameras.disabledSources`) is `451`, and a `LINK_ONLY` still is `451 CAMERA_LINK_ONLY`.
+    Image adapters only accept the branded type that `decideCamera()` returns for authorized
+    cameras, so the compiler blocks a fetch for anything else.
+  - `docs/RIGHTS.md` is generated from this registry and the data-rights registry
+    (`npm run rights:doc`). A test fails if it drifts.
+- **Starting posture**: 511NY, NJDOT/511NJ and port-approach sources are all **`LINK_ONLY`**,
+  and the production registry has **no cameras yet**. What was verified and what is still
+  missing is recorded per source in RIGHTS.md.
+- **Images are proxied and cached server-side**. `GET /cameras/:id/still` returns the image
+  and its timestamp together as `CAPTURED` (the source's Last-Modified) or `RETRIEVED`, so no
+  image can leave without its time.
+  - Each camera is fetched at most once per refresh interval across all API instances
+    (single-flight in-process plus a lease in the shared cache).
+  - Each source's rate limit is honoured, and every fetch is metered (`cameras`).
+  - An image older than `cameras.maxImageAgeSeconds` is `STALE` and not shown.
+  - Devices never poll a source: a load test shows 1 device and 300 devices cause the same
+    number of upstream fetches.
+- **Conditions** next to a camera are the nearest report from our (rights-cleared, fresh)
+  traffic feeds, in the agency's words with time and attribution. Nothing is shown when nothing
+  is reported: silence is never presented as "all clear".
+- **In the app**:
+  - In planning, **Cameras on route** lists cameras along the corridor, nearest first, and
+    filters by highway / bridge / tunnel, interchange / bottleneck and port approach. Know
+    Before You Go lists the cameras ahead.
+  - Authorized cameras show their image with its timestamp in large type. Link-out cameras
+    show name, location and conditions, plus **Open official camera page**, with no image.
+- **One parked-only gate** (`apps/mobile/src/safety/parkedGate.tsx`) is used by cameras,
+  previews, uploads (reports), sponsored content and profile editing:
+  - A gated surface is open only while the phone reports the truck **parked**. Unknown motion
+    counts as moving.
+  - An active navigation session that isn't parked shows the navigation UI only.
+  - Locked surfaces aren't mounted, so they fetch nothing.
+  - A scaffold test fails if any other module decides what "parked" unlocks.
 
 ## Phase 7: live traffic, incidents and roadwork
 
@@ -369,6 +416,10 @@ including concurrent edits from two devices.
   `data/restrictions` holds only sourced records (see its README), and `data/test-routes` only
   cases with evidence.
 - Metering is in memory for now. Phase 13 persists it to the `metered_calls` table.
+- The production camera registry (`data/cameras/registry.json`) has **no cameras**: the
+  pilot shows none until each one is registered with its rights evidence. The 511NY camera
+  inventory feed needs the 511NY key and its documentation, which are sent on approval, before
+  an importer can be built.
 
 ## Phase 14 gate checklist
 
@@ -381,3 +432,5 @@ gate needs at least the following:_
 - [ ] Every rights registry entry in use is `verified` (pilot/prod refuse others)
 - [ ] `docs/COSTS.md` planning range replaced by Phase 13 metered actuals
 - [ ] Restriction dataset version stamped on every route and visible in `/health`
+- [ ] Parked-only gate (Phase 8) verified on real devices, iOS and Android: cameras, previews, uploads and sponsored content are all unavailable while moving
+- [ ] Every camera shown is in the camera rights registry with its evidence; `AUTHORIZED_EMBED` only with written authorization on file

@@ -17,9 +17,10 @@ export function formatDuration(s: number): string {
   return `${h} h ${mins % 60} min`;
 }
 
-/** Wall-clock time for an arrival estimate, e.g. "3:42 PM" (no Intl dependency — Hermes-safe). */
-export function formatClock(d: Date): string {
+/** Wall-clock time, e.g. "3:42 PM", or "3:42:05 PM" with seconds (no Intl dependency, so it is Hermes-safe). */
+export function formatClock(d: Date, withSeconds = false): string {
   const h = d.getHours();
   const m = d.getMinutes();
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  const s = withSeconds ? `:${String(d.getSeconds()).padStart(2, '0')}` : '';
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}${s} ${h < 12 ? 'AM' : 'PM'}`;
 }

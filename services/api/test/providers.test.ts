@@ -9,7 +9,9 @@ import { rig } from './helpers.js';
 describe('provider factory', () => {
   it('builds all-mock providers for the test env with no keys', () => {
     const p = createProviders(loadConfig('test', {}, {}), {});
-    expect(Object.values(p).map((x) => x.name)).toEqual(Array(4).fill('mock')); // traffic is fed by the worker, not a per-request provider
+    // Traffic is fed by the worker and cameras come from the camera rights registry — neither is a per-request provider.
+    expect(Object.keys(p).sort()).toEqual(['imagery', 'routing', 'tolls']);
+    expect(Object.values(p).map((x) => x.name)).toEqual(Array(3).fill('mock'));
   });
 
   it('fails at boot when a live provider is selected without its key', () => {

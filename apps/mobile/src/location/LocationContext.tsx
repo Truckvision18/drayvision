@@ -3,7 +3,6 @@ import { LocationManager, type GeolocationPosition } from '@maplibre/maplibre-re
 import { config } from '../config';
 import type { Fix } from '../navigation/progress';
 import { checkStale, initialGate, reduceMotion, type GateState, type MotionState } from '../safety/motionGate';
-import { MotionProvider } from '../safety/MotionGateContext';
 
 export type LocationPermission = 'unknown' | 'granted' | 'denied';
 
@@ -31,8 +30,9 @@ export const toFix = (p: GeolocationPosition): Fix => ({
 });
 
 /**
- * One GPS subscription for the whole app. Feeds both turn-by-turn (via `useLocation().fix`) and
- * the parked/moving safety gate (via MotionProvider), so they can never disagree about position.
+ * One GPS subscription for the whole app. Feeds both turn-by-turn (`useLocation().fix`) and the
+ * parked/moving state (`useLocation().motion`, read by safety/parkedGate), so they can never
+ * disagree about position.
  */
 export function LocationProvider({ children, source = LocationManager }: { children: React.ReactNode; source?: LocationSource }) {
   const [fix, setFix] = useState<Fix | null>(null);
@@ -65,8 +65,6 @@ export function LocationProvider({ children, source = LocationManager }: { child
   }, [source]);
 
   return (
-    <LocationCtx.Provider value={{ fix, permission, motion: gate.state }}>
-      <MotionProvider value={gate.state}>{children}</MotionProvider>
-    </LocationCtx.Provider>
+    <LocationCtx.Provider value={{ fix, permission, motion: gate.state }}>{children}</LocationCtx.Provider>
   );
 }

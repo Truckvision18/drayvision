@@ -1,0 +1,229 @@
+{
+  "version": "test-cameras-1",
+  "sources": [
+    {
+      "id": "mock",
+      "name": "Development mock cameras",
+      "operator": "DrayVision (fixture)",
+      "attribution": "Mock camera (not a real feed)",
+      "official_site_url": null,
+      "default_rights_status": "LINK_ONLY",
+      "posture": "Development fixture with generated images. Refused outside dev/test.",
+      "terms_url": null,
+      "rights_id": null,
+      "inventory": "Hand-written fixtures.",
+      "min_refresh_interval_s": 30,
+      "rate_limit": null,
+      "mock": true
+    },
+    {
+      "id": "fixture-dot",
+      "name": "Fixture DOT cameras",
+      "operator": "Fixture DOT",
+      "attribution": "Source: Fixture DOT",
+      "official_site_url": "https://cams.fixture.test/",
+      "default_rights_status": "LINK_ONLY",
+      "posture": "Test fixture: written authorization on file for embedding.",
+      "terms_url": "https://cams.fixture.test/terms",
+      "rights_id": null,
+      "inventory": "Test fixture.",
+      "min_refresh_interval_s": 30,
+      "rate_limit": {
+        "calls": 2,
+        "per_seconds": 60
+      },
+      "mock": false
+    },
+    {
+      "id": "fixture-link",
+      "name": "Fixture link-only cameras",
+      "operator": "Fixture Turnpike",
+      "attribution": "Source: Fixture Turnpike",
+      "official_site_url": "https://cams.fixture.test/",
+      "default_rights_status": "LINK_ONLY",
+      "posture": "Test fixture: display terms unconfirmed.",
+      "terms_url": null,
+      "rights_id": null,
+      "inventory": "Test fixture.",
+      "min_refresh_interval_s": 30,
+      "rate_limit": null,
+      "mock": false
+    }
+  ],
+  "cameras": [
+    {
+      "camera_id": "mock:south-b",
+      "source": "mock",
+      "name": "South interchange",
+      "kind": "INTERCHANGE",
+      "location": {
+        "lng": -74.0003,
+        "lat": 40.703
+      },
+      "roadway": "I-95",
+      "direction": "Northbound",
+      "heading_deg": null,
+      "operator": null,
+      "attribution": null,
+      "rights_status": "AUTHORIZED_EMBED",
+      "rights_evidence": {
+        "authorized_by": "DrayVision (fixture: not a real camera)",
+        "terms_url": null,
+        "agreement_ref": "dev-fixture",
+        "note": "Generated placeholder images for development. Not a real camera."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 60,
+      "official_page_url": null,
+      "image": {
+        "adapter": "mock",
+        "url": null
+      }
+    },
+    {
+      "camera_id": "fixture-dot:cam-http",
+      "source": "fixture-dot",
+      "name": "Fixture bridge",
+      "kind": "BRIDGE",
+      "location": {
+        "lng": -74.001,
+        "lat": 40.709
+      },
+      "roadway": "Fixture Bridge",
+      "direction": "Westbound",
+      "heading_deg": null,
+      "operator": null,
+      "attribution": null,
+      "rights_status": "AUTHORIZED_EMBED",
+      "rights_evidence": {
+        "authorized_by": "Fixture DOT camera program office",
+        "terms_url": "https://cams.fixture.test/terms",
+        "agreement_ref": "FX-2026-01",
+        "note": "Test fixture: embedding authorized in writing."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 30,
+      "official_page_url": null,
+      "image": {
+        "adapter": "http-still",
+        "url": "https://cams.fixture.test/cam-http.jpg"
+      }
+    },
+    {
+      "camera_id": "fixture-link:cam-link",
+      "source": "fixture-link",
+      "name": "Fixture tunnel",
+      "kind": "TUNNEL",
+      "location": {
+        "lng": -73.9995,
+        "lat": 40.711
+      },
+      "roadway": "Fixture Tunnel",
+      "direction": null,
+      "heading_deg": null,
+      "operator": null,
+      "attribution": null,
+      "rights_status": "LINK_ONLY",
+      "rights_evidence": {
+        "authorized_by": null,
+        "terms_url": null,
+        "agreement_ref": null,
+        "note": "Default posture: display terms not confirmed."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 30,
+      "official_page_url": "https://cams.fixture.test/pages/cam-link",
+      "image": null
+    },
+    {
+      "camera_id": "fixture-link:cam-banned",
+      "source": "fixture-link",
+      "name": "Fixture banned camera",
+      "kind": "HIGHWAY",
+      "location": {
+        "lng": -74.0,
+        "lat": 40.705
+      },
+      "roadway": null,
+      "direction": null,
+      "heading_deg": null,
+      "operator": null,
+      "attribution": null,
+      "rights_status": "DO_NOT_USE",
+      "rights_evidence": {
+        "authorized_by": null,
+        "terms_url": null,
+        "agreement_ref": null,
+        "note": "Test fixture: operator refused re-display."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 30,
+      "official_page_url": null,
+      "image": null
+    },
+    {
+      "camera_id": "mock:north-a",
+      "source": "mock",
+      "name": "North highway",
+      "kind": "HIGHWAY",
+      "location": {
+        "lng": -74.0005,
+        "lat": 40.715
+      },
+      "roadway": "I-95",
+      "direction": "Southbound",
+      "heading_deg": null,
+      "operator": null,
+      "attribution": null,
+      "rights_status": "AUTHORIZED_EMBED",
+      "rights_evidence": {
+        "authorized_by": "DrayVision (fixture: not a real camera)",
+        "terms_url": null,
+        "agreement_ref": "dev-fixture",
+        "note": "Generated placeholder images for development. Not a real camera."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 30,
+      "official_page_url": null,
+      "image": {
+        "adapter": "mock",
+        "url": null
+      }
+    },
+    {
+      "camera_id": "mock:far-away",
+      "source": "mock",
+      "name": "Far port gate",
+      "kind": "PORT_APPROACH",
+      "location": {
+        "lng": -73.9,
+        "lat": 40.8
+      },
+      "roadway": null,
+      "direction": null,
+      "heading_deg": null,
+      "operator": "Fixture Terminal Co.",
+      "attribution": "Image: Fixture Terminal Co.",
+      "rights_status": "AUTHORIZED_EMBED",
+      "rights_evidence": {
+        "authorized_by": "DrayVision (fixture: not a real camera)",
+        "terms_url": null,
+        "agreement_ref": "dev-fixture",
+        "note": "Generated placeholder images for development. Not a real camera."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 120,
+      "official_page_url": null,
+      "image": {
+        "adapter": "mock",
+        "url": null
+      }
+    }
+  ]
+}
