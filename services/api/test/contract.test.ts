@@ -23,11 +23,13 @@ import {
   type CompleteTruckProfile,
   EngineRouteSchema,
   type TollEstimate,
-  type TrafficEvent,
+  type SpeedSegment,
+  type TrafficItem,
 } from '@drayvision/shared';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
-import type { EngineRoute, EngineRouteRequest, TollProvider, TrafficProvider } from '../src/providers/types.js';
+import type { EngineRoute, EngineRouteRequest, TollProvider } from '../src/providers/types.js';
+import type { TrafficProvider } from '../src/providers/traffic/types.js';
 import { auth, createProfile, DEPARTURE, destination, facility, hazard, origin, testApp } from './helpers.js';
 
 const geometry = [
@@ -114,6 +116,7 @@ describe('compile-time: provider and handler types ARE the shared types (checked
   it('toll and traffic providers produce shared types', () => {
     expectTypeOf<Parameters<TollProvider['estimate']>[1]>().toEqualTypeOf<CompleteTruckProfile>();
     expectTypeOf<Awaited<ReturnType<TollProvider['estimate']>>['transponders_applied']>().toEqualTypeOf<TollEstimate['transponders_applied']>();
-    expectTypeOf<Awaited<ReturnType<TrafficProvider['events']>>>().toEqualTypeOf<TrafficEvent[]>();
+    expectTypeOf<Awaited<ReturnType<TrafficProvider['getIncidents']>>>().toEqualTypeOf<TrafficItem[]>();
+    expectTypeOf<Awaited<ReturnType<TrafficProvider['getSpeeds']>>>().toEqualTypeOf<SpeedSegment[]>();
   });
 });

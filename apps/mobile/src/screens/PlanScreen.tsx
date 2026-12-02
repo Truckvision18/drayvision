@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NoSafeRoute } from '../components/NoSafeRoute';
 import { RouteCard } from '../components/RouteCard';
+import { TRAFFIC_DISCLAIMER } from '@drayvision/shared';
 import { DestinationPin } from '../map/DestinationPin';
 import { MapView, type MapRef } from '../map/MapView';
 import { shareRoute } from '../map/share';
@@ -86,6 +87,11 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
               {state.routes.map((r, i) => (
                 <RouteCard key={r.route_id} route={r} selected={i === state.selected} onPress={() => dispatch({ type: 'SELECT', index: i })} />
               ))}
+              {state.routes.some((r) => r.traffic_on_route.length > 0) ? (
+                <Text style={styles.disclaimer} testID="traffic-disclaimer">
+                  {TRAFFIC_DISCLAIMER}
+                </Text>
+              ) : null}
             </ScrollView>
             <View style={styles.row}>
               <Button label="Cancel" kind="secondary" onPress={() => dispatch({ type: 'CANCEL' })} />
@@ -140,6 +146,7 @@ const styles = StyleSheet.create({
   profileBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.sm, backgroundColor: colors.bg },
   profileText: { flex: 3, color: colors.text, fontSize: 16, fontWeight: '600' },
   error: { color: colors.danger },
+  disclaimer: { color: colors.muted, fontSize: 12, marginBottom: space.sm },
   consent: { backgroundColor: colors.surface, borderRadius: 12, padding: space.sm, marginBottom: space.sm },
   consentTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
   consentText: { color: colors.muted, fontSize: 14, marginTop: space.xs },

@@ -1,4 +1,4 @@
-import type { Camera, CompleteTruckProfile, EngineRoute, LineCoordinates, LngLat, TrafficEvent } from '@drayvision/shared';
+import type { Camera, CompleteTruckProfile, EngineRoute, LineCoordinates, LngLat } from '@drayvision/shared';
 import type { TollProvider } from './tolls/types.js';
 import { HttpError } from '../errors.js';
 
@@ -11,6 +11,8 @@ export interface EngineRouteRequest {
   profile: CompleteTruckProfile;
   /** Extra candidates wanted beyond the primary (capped at capabilities.maxAlternates). */
   alternates: number;
+  /** Points the route must not pass (live incidents to go around). */
+  exclude?: LngLat[];
 }
 
 /** Truck-profile fields an engine must turn into routing constraints. All six are required. */
@@ -55,11 +57,6 @@ export interface BinaryResource {
 export type { TollProvider, TollQuote } from './tolls/types.js';
 export { TollUnavailableError } from './tolls/types.js';
 
-export interface TrafficProvider {
-  readonly name: string;
-  readonly rightsId: string;
-  events(bbox: BBox): Promise<TrafficEvent[]>;
-}
 
 export interface CameraProvider {
   readonly name: string;
@@ -77,7 +74,6 @@ export interface ImageryProvider {
 export interface Providers {
   routing: RoutingProvider;
   tolls: TollProvider;
-  traffic: TrafficProvider;
   cameras: CameraProvider;
   imagery: ImageryProvider;
 }

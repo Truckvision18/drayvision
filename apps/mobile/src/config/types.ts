@@ -39,6 +39,15 @@ export interface MobileConfig {
     /** Show the map usage panel (sessions / requests vs. the provider dashboard). */
     mapUsagePanel: boolean;
   };
+  /** Live traffic while navigating (Phase 7). */
+  traffic: {
+    /** How often the app asks our API what's ahead on the route. */
+    navPollSeconds: number;
+    /** Severe items further ahead than this (m) are not bannered yet. */
+    bannerLookaheadM: number;
+    /** A detour is only offered if it stays at least this far (m) from the avoided item. */
+    detourClearanceM: number;
+  };
   /** Parked / moving detection gate (Phases 8, 9, 12). */
   safety: {
     /** Above this speed (m/s) a sample counts as moving. */

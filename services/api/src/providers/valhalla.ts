@@ -145,6 +145,8 @@ export class ValhallaRouting implements RoutingProvider {
       units: 'kilometers',
       language: 'en-US',
       ...(Math.min(req.alternates, this.opts.maxAlternates) > 0 ? { alternates: Math.min(req.alternates, this.opts.maxAlternates) } : {}),
+      // Valhalla `exclude_locations`: edges at these points are avoided (verified on 3.9.1 by the routing-it suite).
+      ...(req.exclude && req.exclude.length > 0 ? { exclude_locations: req.exclude.map((p) => ({ lat: p.lat, lon: p.lng })) } : {}),
     };
 
     let res: Response;

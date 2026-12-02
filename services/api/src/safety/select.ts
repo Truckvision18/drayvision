@@ -9,7 +9,7 @@ import { formatHeight, type BlockingHazard, type Route, type RouteResponse } fro
  *  - if every candidate is REJECTed the outcome is NO_VERIFIED_SAFE_ROUTE, with the hazards
  *    that blocked them listed.
  */
-export function selectRoutes(all: Route[], truck: { height_m: number }): Omit<RouteResponse, never> {
+export function selectRoutes(all: Route[], truck: { height_m: number }): Omit<RouteResponse, 'avoided_traffic'> {
   const routes = all.filter((r) => r.safety_result.status !== 'REJECT');
   const rejected = all.filter((r) => r.safety_result.status === 'REJECT');
 

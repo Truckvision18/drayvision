@@ -2,6 +2,8 @@
 export interface Cache {
   get(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds: number): Promise<void>;
+  /** Set only if the key is absent (atomic in Redis): true when this call set it. Used for single-worker locks. */
+  setIfAbsent(key: string, value: string, ttlSeconds: number): Promise<boolean>;
   ping(): Promise<boolean>;
   close(): Promise<void>;
 }
@@ -37,6 +39,12 @@ export class MemoryCache implements Cache {
       if (oldest === undefined) break;
       this.store.delete(oldest);
     }
+  }
+
+  async setIfAbsent(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+    if ((await this.get(key)) !== null) return false;
+    await this.set(key, value, ttlSeconds);
+    return true;
   }
 
   async ping(): Promise<boolean> {

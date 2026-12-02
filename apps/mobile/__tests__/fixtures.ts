@@ -123,6 +123,7 @@ export const response = (...routes: Route[]): RouteResponse => ({
   primary_rejected: false,
   blocking_hazards: [],
   message: null,
+  avoided_traffic: [],
 });
 
 /** The server's NO_VERIFIED_SAFE_ROUTE answer: nothing offered, the blocking hazards listed. */
@@ -144,6 +145,7 @@ export const refusal = (): RouteResponse => ({
     },
   ],
   message: 'No verified safe route found for your 13′5″ (4.11 m) truck. All 1 route the router proposed crosses a restriction listed below. DrayVision will not show a route it could not verify.',
+  avoided_traffic: [],
 });
 
 /** Latitude offset for N metres north (≈ 111.2 km per degree). */

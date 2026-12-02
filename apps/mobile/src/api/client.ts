@@ -9,6 +9,7 @@ import {
   TileConfigSchema,
   TollProviderInfoSchema,
   TrafficResponseSchema,
+  TrafficCorridorResponseSchema,
   ApiErrorSchema,
   HealthResponseSchema,
   ProfilesResponseSchema,
@@ -26,7 +27,9 @@ import {
   type SponsoredListing,
   type TileConfig,
   type TollProviderInfo,
-  type TrafficEvent,
+  type TrafficItem,
+  type TrafficCorridorResponse,
+  type Route,
   type RouteRequest,
   type RouteResponse,
   type TruckProfile,
@@ -56,6 +59,8 @@ export class ApiError extends Error {
 /** The routing calls the navigation layer needs — an interface so tests can fake it. */
 export interface RoutingApi {
   route(req: RouteRequest): Promise<RouteResponse>;
+  /** Live traffic along a route ahead of `fromAlongM` (our API's cached feeds — never a 511 source). */
+  trafficCorridor(geometry: Route['geometry'], fromAlongM: number): Promise<TrafficCorridorResponse>;
 }
 
 /** Profile calls — server is the source of truth; the device caches. */
@@ -74,7 +79,7 @@ export interface MapApi {
   reportMapSession(s: MapSessionStart): Promise<void>;
   myMapUsage(day?: string): Promise<MapUsageResponse>;
   restrictions(bbox: BBox): Promise<Hazard[]>;
-  traffic(bbox: BBox): Promise<TrafficEvent[]>;
+  traffic(bbox: BBox): Promise<TrafficItem[]>;
   cameras(bbox: BBox): Promise<Camera[]>;
   facilities(bbox: BBox): Promise<Facility[]>;
   sponsored(bbox: BBox): Promise<SponsoredListing[]>;
@@ -199,8 +204,12 @@ export class ApiClient implements DrayVisionApi {
     return (await this.request(RestrictionsResponseSchema, `/restrictions?${this.bbox(b)}`)).restrictions;
   }
 
-  async traffic(b: BBox): Promise<TrafficEvent[]> {
-    return (await this.request(TrafficResponseSchema, `/traffic?${this.bbox(b)}`)).events;
+  async traffic(b: BBox): Promise<TrafficItem[]> {
+    return (await this.request(TrafficResponseSchema, `/traffic?${this.bbox(b)}`)).items;
+  }
+
+  trafficCorridor(geometry: Route['geometry'], fromAlongM: number): Promise<TrafficCorridorResponse> {
+    return this.request(TrafficCorridorResponseSchema, '/traffic/corridor', { method: 'POST', body: JSON.stringify({ geometry, from_along_m: fromAlongM }) });
   }
 
   async cameras(b: BBox): Promise<Camera[]> {

@@ -19,6 +19,10 @@ export class RedisCache implements Cache {
     await this.client.set(this.prefix + key, value, 'EX', ttlSeconds);
   }
 
+  async setIfAbsent(key: string, value: string, ttlSeconds: number): Promise<boolean> {
+    return (await this.client.set(this.prefix + key, value, 'EX', Math.max(1, ttlSeconds), 'NX')) === 'OK';
+  }
+
   async ping(): Promise<boolean> {
     try {
       return (await this.client.ping()) === 'PONG';

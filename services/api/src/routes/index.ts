@@ -8,6 +8,7 @@ import { RIGHTS_REGISTRY_VERSION } from '../rights/registry.js';
 import { registerProfileRoutes } from './profiles.js';
 import { registerRoutingRoutes } from './routing.js';
 import { registerSafetyRoutes } from './safety.js';
+import { registerTrafficRoutes } from './traffic.js';
 import { registerTileRoutes } from './tiles.js';
 import { BadRequestError, parseBBox, parseBody } from './schemas.js';
 
@@ -54,15 +55,6 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/meter', async (req) => {
     requireOps(req, config, ctx.env, 'The metering snapshot');
     return meter.snapshot();
-  });
-
-  // ---- /traffic --------------------------------------------------------------------------
-  app.get<{ Querystring: { bbox?: string } }>('/traffic', async (req) => {
-    const bbox = parseBBox(req.query.bbox, true)!;
-    const r = await meteredCall(deps, { provider: 'traffic', rightsId: providers.traffic.rightsId, key: bbox.join(',') }, () =>
-      providers.traffic.events(bbox),
-    );
-    return { events: r.value, cached: r.cached };
   });
 
   // ---- /cameras --------------------------------------------------------------------------
@@ -127,4 +119,5 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   registerProfileRoutes(app, ctx);
   registerRoutingRoutes(app, ctx);
   registerSafetyRoutes(app, ctx);
+  registerTrafficRoutes(app, ctx);
 }

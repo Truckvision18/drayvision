@@ -123,6 +123,15 @@ describe.skipIf(!URL_)('Valhalla truck routing on the synthetic ladder (real eng
     expect(engine.name).toBe('valhalla');
   });
 
+  it('exclude_locations makes the engine go around a point (Phase 7: avoid a live incident)', async () => {
+    const truck = { ...rig, height_m: 3.0 };
+    const [through] = await valhalla().route({ origin: west('low-bridge'), destination: east('low-bridge'), profile: truck, alternates: 0 });
+    expect(distanceToLine(restrictedMid('low-bridge'), through!.geometry).distanceM).toBeLessThan(ON_SEGMENT_M);
+    const [around] = await valhalla().route({ origin: west('low-bridge'), destination: east('low-bridge'), profile: truck, alternates: 0, exclude: [restrictedMid('low-bridge')] });
+    expect(distanceToLine(restrictedMid('low-bridge'), around!.geometry).distanceM).toBeGreaterThan(ON_SEGMENT_M);
+    expect(around!.distance_m).toBeGreaterThan(through!.distance_m);
+  });
+
   it('serves up to 3 alternates (service_limits.max_alternates raised by valhalla-overrides.json)', async () => {
     const routes = await valhalla().route({ origin: west('low-bridge'), destination: east('low-bridge'), profile: { ...rig, height_m: 3.0 }, alternates: 3 });
     expect(routes.length).toBeGreaterThanOrEqual(2); // ladder has several parallel ways east

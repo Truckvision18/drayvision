@@ -1,6 +1,6 @@
 import type { AppConfig } from '../../config/index.js';
-import { GoogleImagery, Ny511Cameras, Ny511Traffic } from './live-stubs.js';
-import { mockCameras, mockImagery, mockRouting, mockTraffic } from './mock.js';
+import { GoogleImagery, Ny511Cameras } from './live-stubs.js';
+import { mockCameras, mockImagery, mockRouting } from './mock.js';
 import { createTollProvider } from './tolls/registry.js';
 import type { Providers, RoutingProvider } from './types.js';
 import { ValhallaRouting } from './valhalla.js';
@@ -49,7 +49,6 @@ export function createProviders(
   return {
     routing: ROUTING_ENGINES[p.routing](config, env, opts),
     tolls: createTollProvider(p.tolls, env, config),
-    traffic: p.traffic === 'ny511' ? new Ny511Traffic(env) : mockTraffic,
     cameras: p.cameras === 'ny511' ? new Ny511Cameras(env) : mockCameras,
     imagery: p.imagery === 'google' ? new GoogleImagery(env) : mockImagery,
   };

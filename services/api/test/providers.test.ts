@@ -9,7 +9,7 @@ import { rig } from './helpers.js';
 describe('provider factory', () => {
   it('builds all-mock providers for the test env with no keys', () => {
     const p = createProviders(loadConfig('test', {}, {}), {});
-    expect(Object.values(p).map((x) => x.name)).toEqual(Array(5).fill('mock'));
+    expect(Object.values(p).map((x) => x.name)).toEqual(Array(4).fill('mock')); // traffic is fed by the worker, not a per-request provider
   });
 
   it('fails at boot when a live provider is selected without its key', () => {

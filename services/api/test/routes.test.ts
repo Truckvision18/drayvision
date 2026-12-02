@@ -207,7 +207,8 @@ describe('feeds and facilities', () => {
   it('GET /traffic requires a bbox', async () => {
     const { app } = testApp();
     expect((await app.inject({ url: '/traffic' })).json().error).toBe('BAD_REQUEST');
-    expect((await app.inject({ url: '/traffic?bbox=-74.1,40.6,-73.9,40.8' })).json().events).toHaveLength(1);
+    // Nothing polled yet → no items, and the feed says NEVER (requests never call a source).
+    expect((await app.inject({ url: '/traffic?bbox=-74.1,40.6,-73.9,40.8' })).json()).toMatchObject({ items: [], feeds: [{ feed_id: 'mock', status: 'NEVER' }] });
   });
 
   it('GET /cameras rewrites image URLs to our API, never upstream', async () => {

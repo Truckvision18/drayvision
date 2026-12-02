@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
-import { profileCompleteness, type LngLat, type Route, type TruckProfile } from '@drayvision/shared';
+import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { distanceToLine, profileCompleteness, type LngLat, type Route, type TrafficOnRoute, type TruckProfile } from '@drayvision/shared';
 import { api as defaultApi, type RoutingApi } from '../api/client';
 import { config } from '../config';
 import { useLocation } from '../location/LocationContext';
@@ -7,7 +7,7 @@ import { syncPrefetch } from '../map/prefetch';
 import { useTileConfig } from '../map/TileConfigContext';
 import { useProfiles, type ProfilesValue } from '../profiles/ProfileContext';
 import { useTollConsent } from '../tolls/TollConsentContext';
-import { activeRoute, initialNav, navReducer, type NavEvent, type NavState, type Refusal } from './navState';
+import { activeRoute, initialNav, navReducer, NO_DETOUR_MESSAGE, type NavEvent, type NavState, type Refusal } from './navState';
 import { createPlatformSpeaker } from './platformSpeaker';
 import { indexRoute, initialTracker, trackFix, type RouteIndex, type TrackerState } from './progress';
 import { VoiceQueue, type Speaker } from './voice';
@@ -18,6 +18,8 @@ interface NavValue {
   dispatch: React.Dispatch<NavEvent>;
   /** Voice guidance queue (mute / inspect). */
   voice: VoiceQueue;
+  /** Live traffic on the active route AHEAD of the truck (fresh feeds only; Phase 7). */
+  trafficAhead: TrafficOnRoute[];
 }
 
 const NavCtx = createContext<NavValue | null>(null);
@@ -47,6 +49,7 @@ async function requestRoutes(
   destination: LngLat,
   reason: 'initial' | 'reroute',
   wantTolls = false,
+  avoid: string[] = [],
 ): Promise<{ routes: Route[]; refusal: Refusal }> {
   if (!profile) throw new Error('Add a truck profile before planning a route.');
   const completeness = profileCompleteness(profile);
@@ -54,7 +57,7 @@ async function requestRoutes(
   // Tolls: only for an initial plan, only with the driver's consent. A reroute while driving
   // needs navigation, not a fresh (metered) toll quote.
   const includeTolls = wantTolls && reason === 'initial';
-  const hit = reason === 'initial' ? profiles.cachedRoute(origin, destination, profile) : null;
+  const hit = reason === 'initial' && avoid.length === 0 ? profiles.cachedRoute(origin, destination, profile) : null;
   // A cached answer planned without tolls doesn't satisfy a request that now wants them.
   const cached = hit && (!includeTolls || hit.routes.some((r) => r.toll.status !== 'NOT_REQUESTED')) ? hit : null;
   const response =
@@ -66,6 +69,7 @@ async function requestRoutes(
       departure_time: new Date().toISOString(),
       reason,
       include_tolls: includeTolls,
+      avoid_traffic: avoid,
     }));
   // A refusal is never cached on the device: "try again" must ask the server afresh.
   if (!cached && reason === 'initial' && response.routes.length > 0) profiles.cacheRoute(origin, destination, profile, response);
@@ -208,5 +212,63 @@ export function NavProvider({ children, api = defaultApi, speaker }: { children:
     };
   }, [state]);
 
-  return <NavCtx.Provider value={{ state, dispatch, voice }}>{children}</NavCtx.Provider>;
+  // ---- live traffic ahead (Phase 7) ---------------------------------------------------------
+  // While navigating, ask OUR API (never a 511 feed) what lies ahead on this route, every
+  // config.traffic.navPollSeconds. Only severe items reach the driver (banner + voice).
+  const [trafficAhead, setTrafficAhead] = useState<TrafficOnRoute[]>([]);
+  const alongRef = useRef(0);
+  alongRef.current = state.phase === 'navigating' ? (state.progress?.alongM ?? 0) : 0;
+  const tripRouteId = state.phase === 'navigating' ? state.route.route_id : null;
+  useEffect(() => {
+    if (state.phase !== 'navigating') {
+      setTrafficAhead([]);
+      return;
+    }
+    const geometry = state.route.geometry;
+    let live = true;
+    const poll = () =>
+      apiRef.current.trafficCorridor(geometry, alongRef.current).then(
+        (r) => live && setTrafficAhead(r.on_route),
+        () => undefined, // keep the last answer; a failed poll never invents traffic
+      );
+    void poll();
+    const timer = setInterval(() => void poll(), config.traffic.navPollSeconds * 1000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tripRouteId]);
+
+  const severeAhead = trafficAhead.find((t) => t.severe && t.distance_along_route_m - alongRef.current <= config.traffic.bannerLookaheadM);
+  useEffect(() => {
+    if (!severeAhead) return;
+    const i = severeAhead.item;
+    voice.say(`Caution: ${i.type === 'ROADWORK' ? 'roadwork' : i.type === 'CLOSURE' ? 'closure' : 'incident'} ahead${i.roadway ? ` on ${i.roadway}` : ''}.`, `traffic:${i.id}`, 'reroute');
+  }, [severeAhead?.item.id, voice]);
+
+  // ---- reroute OFFER around a severe item (never a silent switch) ------------------------------
+  const searching = state.phase === 'navigating' && state.offer?.status === 'searching' ? state.offer.avoiding : null;
+  useEffect(() => {
+    if (!searching || state.phase !== 'navigating') return;
+    const origin = fixRef.current?.location;
+    if (!origin) return dispatch({ type: 'OFFER_NONE', message: 'Waiting for a GPS fix — try again in a moment.' });
+    let live = true;
+    requestRoutes(apiRef.current, profilesRef.current, profilesRef.current.active, origin, state.destination, 'reroute', false, [searching.id])
+      .then(({ routes }) => {
+        if (!live) return;
+        const clearanceM = config.traffic.detourClearanceM;
+        const around = routes.find(
+          (r) => !r.traffic_on_route.some((t) => t.item.id === searching.id) && distanceToLine(searching.location, r.geometry).distanceM > clearanceM,
+        );
+        dispatch(around ? { type: 'OFFER_READY', route: around, clearanceM } : { type: 'OFFER_NONE', message: NO_DETOUR_MESSAGE });
+      })
+      .catch((err: unknown) => live && dispatch({ type: 'OFFER_NONE', message: message(err) }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searching?.id]);
+
+  return <NavCtx.Provider value={{ state, dispatch, voice, trafficAhead }}>{children}</NavCtx.Provider>;
 }

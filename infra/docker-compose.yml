@@ -65,5 +65,35 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Phase 7: THE traffic worker. Every 511 / DOT feed call happens here — server-side, within each
+  # feed's published rate limit, into the shared cache; the API only reads that cache. In dev the
+  # API may also poll in-process (traffic.pollInProcess); a lock in Redis lets only one of them poll.
+  worker:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    command: ["node", "services/api/dist/src/worker.js"]
+    env_file:
+      - path: ../.env
+        required: false
+    environment:
+      DRAYVISION_ENV: ${DRAYVISION_ENV:-dev}
+      DATABASE_URL: postgres://${POSTGRES_USER:-drayvision}:${POSTGRES_PASSWORD:-drayvision}@db:5432/${POSTGRES_DB:-drayvision}
+      REDIS_URL: redis://cache:6379
+      VALHALLA_URL: http://valhalla:8002
+      GIT_SHA: ${GIT_SHA:-dev}
+    volumes:
+      - ../data:/app/data:ro
+      - ../services/routing:/app/services/routing:ro
+    # No HTTP server: feed health is reported through the API's ops endpoint /traffic/feeds.
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   db-data:

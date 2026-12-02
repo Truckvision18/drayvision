@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { IdSchema, IsoDateTimeSchema, LineCoordinatesSchema, LngLatSchema } from './geo.js';
 import { COVERAGE_NOTICE, HazardTypeSchema, RouteHazardSchema } from './hazard.js';
 import { RouteTollSchema } from './toll.js';
+import { TrafficOnRouteSchema } from './traffic.js';
 import { ProfileRefSchema } from './truck.js';
 
 /** Engine-independent maneuver kinds; the Valhalla adapter maps its codes onto these. */
@@ -87,6 +88,12 @@ export const RouteRequestSchema = z
      * exactly like an initial route — never an exception to the checks.
      */
     reason: z.enum(['initial', 'reroute']).default('initial'),
+    /**
+     * Traffic items (ids from /traffic) the route should go around, e.g. a severe crash ahead.
+     * The server passes their locations to the engine as exclusions; the result is safety-
+     * validated like any route and offered to the driver — never switched to silently.
+     */
+    avoid_traffic: z.array(IdSchema).max(10).default([]),
   })
   .strict()
   .refine((r) => (r.destination_facility_id === undefined) !== (r.destination_coords === undefined), {
@@ -161,6 +168,8 @@ export const RouteSchema = z.object({
   departure_time: IsoDateTimeSchema,
   /** Toll estimate for this route: ESTIMATED (label it an estimate, with computed_at), UNAVAILABLE, or NOT_REQUESTED. */
   toll: RouteTollSchema,
+  /** Live traffic items along this route when it was served (fresh feeds only). */
+  traffic_on_route: z.array(TrafficOnRouteSchema).default([]),
   safety_result: SafetyResultSchema,
   data_versions: DataVersionsSchema,
   computed_at: IsoDateTimeSchema,
@@ -201,6 +210,8 @@ export const RouteResponseSchema = z
     blocking_hazards: z.array(BlockingHazardSchema),
     /** Plain-language summary for the driver when nothing is offered. */
     message: z.string().nullable(),
+    /** avoid_traffic ids that were current and passed to the engine (others had cleared / expired). */
+    avoided_traffic: z.array(IdSchema).default([]),
   })
   .superRefine((r, ctx) => {
     if ((r.outcome === 'NO_VERIFIED_SAFE_ROUTE') !== (r.routes.length === 0)) {

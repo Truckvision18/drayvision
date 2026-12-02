@@ -12,6 +12,7 @@ import { MemoryProfileRepository } from './profiles/repo.js';
 import { MemoryRepository } from './db/repo.js';
 import { MemoryValidationLog, PgValidationLog } from './safety/log.js';
 import { MemoryHazardReports, PgHazardReports } from './reports/repo.js';
+import { TrafficService } from './providers/traffic/service.js';
 import { fromRoot } from './paths.js';
 import { createProviders } from './providers/index.js';
 import { createTileUpstream } from './tiles/service.js';
@@ -63,6 +64,7 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
     mapUsage: pool ? new PgMapUsage(pool, config.analytics.flushIntervalSeconds) : new MemoryMapUsage(),
     validations: pool ? new PgValidationLog(pool) : new MemoryValidationLog(),
     hazardReports: pool ? new PgHazardReports(pool) : new MemoryHazardReports(),
+    traffic: new TrafficService(cache, config, () => new Date()),
     env,
     data,
     build: { version: readVersion(), gitSha: env.GIT_SHA ?? 'dev' },

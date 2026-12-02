@@ -3,6 +3,8 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Maneuver } from '@drayvision/shared';
 import { NoSafeRoute } from '../components/NoSafeRoute';
 import { ManeuverBanner } from '../components/ManeuverBanner';
+import { TrafficBanner } from '../components/TrafficBanner';
+import { config } from '../config';
 import { DestinationPin } from '../map/DestinationPin';
 import { MapView } from '../map/MapView';
 import { formatClock, formatDistance, formatDuration } from '../navigation/format';
@@ -17,7 +19,7 @@ import { colors, space, touch } from '../theme';
  * shell hides the other tabs until the truck is parked).
  */
 export function NavigateScreen() {
-  const { state, dispatch, voice } = useNav();
+  const { state, dispatch, voice, trafficAhead } = useNav();
   const [showSteps, setShowSteps] = useState(false);
   const [muted, setMuted] = useState(voice.isMuted);
   const route = activeRoute(state);
@@ -87,6 +89,18 @@ export function NavigateScreen() {
         </View>
       ) : next ? (
         <ManeuverBanner maneuver={next} distanceM={toNext} />
+      ) : null}
+
+      {state.phase === 'navigating' ? (
+        <TrafficBanner
+          ahead={trafficAhead.find((t) => t.severe && t.distance_along_route_m - (progress?.alongM ?? 0) <= config.traffic.bannerLookaheadM)}
+          alongM={progress?.alongM ?? 0}
+          offer={state.offer}
+          currentDurationS={remainingS}
+          onFindDetour={(item) => dispatch({ type: 'OFFER_SEARCH', avoiding: item })}
+          onAccept={() => dispatch({ type: 'ACCEPT_OFFER' })}
+          onDismiss={() => dispatch({ type: 'DISMISS_OFFER' })}
+        />
       ) : null}
 
       {showSteps ? (

@@ -1,6 +1,6 @@
-import { haversineM, type Camera, type TrafficEvent } from '@drayvision/shared';
+import { haversineM, type Camera } from '@drayvision/shared';
 import { mockTolls } from './tolls/mock.js';
-import type { BBox, CameraProvider, ImageryProvider, Providers, RoutingProvider, TrafficProvider } from './types.js';
+import type { BBox, CameraProvider, ImageryProvider, Providers, RoutingProvider } from './types.js';
 
 /**
  * Deterministic in-process providers. Used by unit tests and by any environment whose config
@@ -45,26 +45,6 @@ export const mockRouting: RoutingProvider = {
 
 export { mockTolls } from './tolls/mock.js';
 
-export const mockTraffic: TrafficProvider = {
-  name: 'mock',
-  rightsId: 'osm',
-  async events(bbox: BBox): Promise<TrafficEvent[]> {
-    const [minLng, minLat, maxLng, maxLat] = bbox;
-    return [
-      {
-        id: 'mock-incident-1',
-        kind: 'CONSTRUCTION',
-        severity: 'CAUTION',
-        location: { lng: (minLng + maxLng) / 2, lat: (minLat + maxLat) / 2 },
-        description: 'Mock lane closure',
-        starts_at: null,
-        ends_at: null,
-        source: mockSource,
-      },
-    ];
-  },
-};
-
 export const mockCameras: CameraProvider = {
   name: 'mock',
   rightsId: 'osm',
@@ -100,7 +80,6 @@ export const mockImagery: ImageryProvider = {
 export const mockProviders: Providers = {
   routing: mockRouting,
   tolls: mockTolls,
-  traffic: mockTraffic,
   cameras: mockCameras,
   imagery: mockImagery,
 };

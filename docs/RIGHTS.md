@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand. Source: services/api/src/rights/registry.ts -->
 <!-- Regenerate with: npm run rights:doc -->
 
-Registry version: `2026-11-30.2`
+Registry version: `2026-11-30.3`
 
 What we may display, cache, proxy and store from each source, and how it must be attributed.
 Pilot and prod refuse to serve any source whose status is not `verified`.
@@ -13,7 +13,8 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 | `osm` OpenStreetMap data (routing graph, base restrictions) | **unverified** | yes | yes (config TTL) | yes | yes | © OpenStreetMap contributors |
 | `maptiler` MapTiler vector tiles + styles | **unverified** | yes | no | no | no | © MapTiler © OpenStreetMap contributors |
 | `tollsmart` Tollsmart toll estimates (Toll API) | **unverified** | yes | no | yes | no | — |
-| `ny511` 511NY traffic events and camera feeds | **unverified** | yes | yes (config TTL) | yes | no | 511NY |
+| `ny511` 511NY data feeds (traffic events; camera inventory in Phase 8) | **unverified** | yes | yes (config TTL) | yes | yes | powered by 511NY |
+| `nj511-rss` 511NJ incident and construction RSS feeds | **unverified** | yes | yes (config TTL) | yes | no | Source: 511NJ |
 | `google-imagery` Google street-level / aerial imagery (Know Before You Go previews) | **unverified** | yes | no | no | no | Google |
 | `fhwa-nbi` FHWA National Bridge Inventory (state DOT bridge data) | **unverified** | yes | yes (config TTL) | yes | yes | Source: FHWA National Bridge Inventory |
 | `nycdot-low-bridges` NYC DOT Citywide Low Bridges | **unverified** | yes | yes (config TTL) | yes | yes | Source: NYC DOT |
@@ -45,13 +46,21 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Verified: not verified
 - Notes: Read 2026-11-30 (Developer Console Terms, Q&A, About): no caching/storing/exporting toll content; no redistribution from a cache or by proxy instead of direct API access; device cache ≤ 30 days, single end user, populated by direct requests; no general toll database; mobile apps must obtain consent before accessing location, disclose that location and usage data are shared with Tollsmart, and allow opting out. Plans auto-renew; 30-day trial per API; prices only in the console. Needs counsel / a signed plan before marking verified — and confirmation that our server-side integration (keys never on devices) satisfies "direct requests".
 
-### 511NY traffic events and camera feeds (`ny511`)
+### 511NY data feeds (traffic events; camera inventory in Phase 8) (`ny511`)
 
 - Provider: NYSDOT / 511NY
-- Data: traffic events; construction; camera still images
+- Data: traffic events (incidents, closures, roadwork); camera inventory
+- Terms: https://511ny.org/help
+- Verified: not verified
+- Notes: Read 2026-11-30 — 511NY Developer Access Agreement (511ny.org "For Developers", updated 2026-09-18): access by request form (reviewed weekly), no fee; data may be redistributed, enhanced, repackaged; the substance of a report may not be altered; the published / last-updated time MUST be displayed wherever the data is presented; the "as is" disclaimer is to be passed on; attribution permitted as "powered by 511NY" with the 511NY logo and a link to 511NY.org (logo assets come from NYSDOT); "511NY" may not be used in our product branding. Developer help: key required; throttling 10 calls / 60 s. Becomes verified once NYSDOT approves our access request. Camera image re-display terms are a Phase 8 question.
+
+### 511NJ incident and construction RSS feeds (`nj511-rss`)
+
+- Provider: NJDOT / 511NJ (TRANSCOM region)
+- Data: incidents; construction
 - Terms: not yet located
 - Verified: not verified
-- Notes: Developer terms to be reviewed: camera image re-display, caching interval, and attribution format.
+- Notes: Read 2026-11-30: the RSS feeds are public (511nj.org/client/rest/rss/RSSActiveIncidents, RSSActiveConstruction) and the channel says "Copyright 511nj.org". No terms of use for reuse could be found. Treated as NOT cleared for commercial display: pilot/prod refuse it (unverified) until NJDOT confirms reuse terms in writing. Camera imagery is separate (Phase 8).
 
 ### Google street-level / aerial imagery (Know Before You Go previews) (`google-imagery`)
 

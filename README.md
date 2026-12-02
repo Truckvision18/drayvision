@@ -112,7 +112,9 @@ Per account (see [Truck profiles](#truck-profiles)): `/profiles…`, `POST /rout
 `POST /tolls`, `GET /tolls/:id`, `POST /safety/validate`, `POST /hazard-reports` (parked only),
 `GET /hazard-reports/mine`.
 
-Ops (need `x-ops-token` outside dev/test): `GET /usage/maps`, `POST /safety/replay`,
+Traffic (Phase 7): `GET /traffic?bbox=`, `POST /traffic/corridor`.
+
+Ops (need `x-ops-token` outside dev/test): `GET /meter`, `GET /traffic/feeds`, `GET /usage/maps`, `POST /safety/replay`,
 `GET /safety/validations?route_id=`, `GET|POST /review/hazard-reports…`.
 
 Every request and response body is defined once in `packages/shared` as a zod schema, and the
@@ -241,6 +243,38 @@ as inches typed into a metres field.
 **Database:** existing local databases need migration 002 (`make migrate`). New ones get it
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
+
+## Phase 7: live traffic, incidents and roadwork
+
+- **One adapter interface, many state sources**: `services/api/src/providers/traffic`.
+  - The traffic provider offers `getIncidents(area)`, `getRoadwork(area)`,
+    `getSpeeds(route_corridor)` and `getAlerts(area)`. They all return the shared
+    `TrafficItem`, which carries its type, location, severity, description, source,
+    `published_at` and `expires_at`.
+  - **511NY** reads v2 events. **511NJ** reads the public incident and construction RSS
+    feeds.
+  - A new state (Washington DOT is the documented example) is **one adapter file plus one
+    `traffic.feeds` config entry**. Adapters load by name, and a test proves this with a
+    stand-alone mock-state file.
+- **One polling worker** (`npm run worker`; the `worker` service in compose):
+  - It makes every feed call, server-side, into the shared cache. Requests only read the
+    cache: never per driver, never from devices.
+  - A lock in Redis keeps it to one poller. Each feed's **published rate limit** is enforced
+    (511NY: 10 calls per 60 s), and every call is metered.
+- **Freshness:**
+  - every item shows its source timestamp;
+  - a feed with no successful poll for `traffic.feedStaleSeconds` is **STALE** (ops:
+    `GET /traffic/feeds`), and its items are withheld everywhere;
+  - items past their planned end, or cleared from the feed, disappear.
+- **In the app:**
+  - route cards list the traffic on each route, with time, attribution and the agencies'
+    disclaimer;
+  - while driving, only **severe** items ahead are shown (banner plus one voice warning);
+    there is no feed to browse;
+  - "Find a way around" requests a **new route avoiding the item**. It's passed to Valhalla
+    as `exclude_locations`, which was verified on 3.9.1. That route is safety-validated like
+    any other and **offered**: the driver takes it or keeps their route. Nothing changes
+    silently.
 
 ## Phase 6: toll estimates
 

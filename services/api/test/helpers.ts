@@ -11,6 +11,7 @@ import { MemoryRepository } from '../src/db/repo.js';
 import { MemoryHazardReports } from '../src/reports/repo.js';
 import { datasetOf, RestrictionDatasets } from '../src/safety/dataset.js';
 import { MemoryValidationLog } from '../src/safety/log.js';
+import { TrafficService } from '../src/providers/traffic/service.js';
 import { MemoryProfileRepository } from '../src/profiles/repo.js';
 import { mockProviders, type Providers } from '../src/providers/index.js';
 import { mockRouting } from '../src/providers/mock.js';
@@ -116,10 +117,11 @@ export function testContext(
   const config = loadConfig('test', opts.config ?? {}, {});
   const facilities = opts.facilities ?? [facility, noEntranceFacility];
   let tick = 0;
-  return {
+  const cache = new MemoryCache(config.cache.memoryMaxEntries);
+  const ctx: AppContext = {
     config,
     providers: { ...mockProviders, ...opts.providers },
-    cache: new MemoryCache(config.cache.memoryMaxEntries),
+    cache,
     meter: new Meter(config.budgets),
     repo: new MemoryRepository(facilities),
     profiles: new MemoryProfileRepository(),
@@ -135,12 +137,15 @@ export function testContext(
     mapUsage: new MemoryMapUsage(),
     validations: new MemoryValidationLog(),
     hazardReports: new MemoryHazardReports(),
+    // Reads the (memory) cache the traffic worker writes; `now` follows ctx.now so tests can move the clock.
+    traffic: new TrafficService(cache, config, () => ctx.now()),
     env: opts.env ?? {},
     build: { version: '0.1.0', gitSha: 'test' },
     external: { db: false, cache: false },
     // Strictly increasing clock so updated_at ordering is deterministic.
     now: () => new Date(Date.UTC(2026, 10, 6, 12, 0, 0) + tick++ * 1000),
   };
+  return ctx;
 }
 
 export const testApp = (opts: Parameters<typeof testContext>[0] = {}) => {

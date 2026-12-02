@@ -47,7 +47,8 @@ a link. Then set the matching `budgets.unitCostUsd.<provider>` in config.
 | MapTiler (Flex) | Vector tiles / styles (via `/tiles` proxy) | per 1k API requests (request-billed: see §3a) | **$0.15 / 1k** extra requests; plan **$30 / month** | **500k requests + 25k sessions / month** on Flex (Free plan: non-commercial only) | maptiler.com/cloud/pricing | 2026-11-06 | read from the public page — confirm on the account's own plan page |
 | Tollsmart | Toll estimates (Phase 6) | per API call (tiered plans: 1 HTTPS request = 1 call; Google pay-as-you-go: origin + destination = 3 usage units; OSM = 1 unit) | **not public**: tier prices and the extra-query rate are only shown in the Developer Console | **30-day free trial per API** (Google and OSM each); trial allowance only in the console | developer.tollsmart.com (About, Q&A, Terms) | 2026-11-30 | read from the public pages; prices need a console account (registration token from Tollsmart) |
 | Google Maps Platform | Imagery previews (Phase 9) | per 1k requests | _unverified_ | _unverified_ | — | — | — |
-| 511NY | Traffic events + cameras (Phases 7/8) | — | _unverified_ (believed free; confirm terms) | — | — | — | — |
+| 511NY | Traffic events (Phase 7); camera inventory (Phase 8) | per API call (key required) | **no fee** ("There is no fee for access to the 511NY data feeds") | n/a; throttled to **10 calls per 60 s** | 511NY Developer Access Agreement (updated 2026-09-18) + developer help | 2026-11-30 | read from 511ny.org's official pages; access is by request form, reviewed weekly |
+| 511NJ | Incident + construction RSS (Phase 7) | per request | none charged (public RSS, no key) | n/a; channel `<ttl>` 1 minute | 511nj.org/client/rest/rss/… | 2026-11-30 | observed; reuse terms not found (rights entry unverified) |
 | Valhalla (self-hosted) | Routing compute | per month (instance size) | _unverified_ | n/a | — | — | — |
 | FHWA NBI / NYC DOT Low Bridges | Restriction data (Phase 5) | per download | none charged (public download, no key) | n/a | fhwa.dot.gov/bridge/nbi, data.cityofnewyork.us rn6h-i66u | 2026-11-30 | observed while downloading; licence terms tracked in RIGHTS.md |
 | Postgres (managed) | DB | per month | _unverified_ | — | — | — | — |
@@ -151,6 +152,10 @@ what the public pages say today:
 - **Per-device rate limits** are set in config (`rateLimits.perDevice`).
 - **Budgets** are set per environment (`budgets.monthlyUsd`), with alert and hard-stop
   fractions.
+- **Traffic feeds** (Phase 7): polled ONCE for the whole fleet by the single traffic worker,
+  never per driver, never from devices, and never beyond each feed's published rate limit
+  (`traffic.feeds[].rateLimit`). Every upstream call is metered (`feeds511`). The 511 feeds
+  cost nothing today, and traffic is never degraded to save cost (Phase 13 rule).
 - **Toll estimates** (§3b): calculated at route planning only, never on reroutes or reopening;
   cached by (route geometry hash, truck pricing fingerprint, departure bucket) only where the
   provider's terms allow it; priced only for routes the safety layer didn't reject; every call
@@ -167,5 +172,6 @@ what the public pages say today:
 |---|---|---|
 | 2026-11-04 | Scaffold: caveat and planning range recorded; no vendor figures verified. | scaffold |
 | 2026-11-06 | MapTiler plan, session definition, request weights, overage and terms verified from public pages; pilot tile budget now priced at $0.15/1k billable requests. | build |
+| 2026-12-02 | 511NY Developer Access Agreement read (no fee; 10 calls / 60 s throttle; published time must be shown). 511NJ RSS observed (no fee; terms not found). | build |
 | 2026-11-30 | Tollsmart trial, billing and caching terms read from developer.tollsmart.com; prices not public (console only). Toll caching follows the rights registry (Tollsmart: none). Daily toll-call alert threshold added. | build |
 | 2026-11-30 | Phase 5 restriction sources (FHWA NBI, NYC DOT Low Bridges) downloaded without charge or key. Tolls are no longer priced for routes the safety layer rejects. | build |

@@ -4,6 +4,7 @@ import { metresToMiles, type Route } from '@drayvision/shared';
 import { useTollConsent } from '../tolls/TollConsentContext';
 import { colors, space, touch } from '../theme';
 import { TollLine } from './TollLine';
+import { trafficLine } from './TrafficBanner';
 
 const statusColor = { PASS: colors.ok, PASS_WITH_WARNINGS: colors.warn, REJECT: colors.danger } as const;
 /** Plain words for drivers. A REJECTed route never reaches a card. */
@@ -30,6 +31,14 @@ export function RouteCard({ route, selected, onPress }: { route: Route; selected
       ))}
       {v.warnings.length > 3 ? <Text style={styles.sub}>+{v.warnings.length - 3} more cautions</Text> : null}
       <TollLine toll={route.toll} consent={consent} />
+      {/* Live traffic on this route (planning view), each with its source time. */}
+      {route.traffic_on_route.slice(0, 2).map((t) => (
+        <Text key={t.item.id} style={[styles.sub, t.severe && styles.severe]} testID="route-traffic">
+          {t.severe ? '⚠ ' : ''}
+          {trafficLine(t.item)}
+        </Text>
+      ))}
+      {route.traffic_on_route.length > 2 ? <Text style={styles.sub}>+{route.traffic_on_route.length - 2} more traffic reports</Text> : null}
     </Pressable>
   );
 }
@@ -41,4 +50,5 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 20, fontWeight: '700' },
   badge: { fontSize: 14, fontWeight: '700' },
   sub: { color: colors.muted, marginTop: space.xs, fontSize: 15 },
+  severe: { color: colors.danger, fontWeight: '700' },
 });

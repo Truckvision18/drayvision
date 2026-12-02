@@ -16,7 +16,6 @@ export const defaults: Omit<AppConfig, 'environment'> = {
   providers: {
     routing: 'valhalla',
     tolls: 'mock',
-    traffic: 'mock',
     cameras: 'mock',
     imagery: 'mock',
   },
@@ -89,6 +88,43 @@ export const defaults: Omit<AppConfig, 'environment'> = {
     minConfidenceToClear: 'MEDIUM',
     staleSourceDays: 3650,
     requireRestrictionData: false,
+  },
+  traffic: {
+    feeds: [
+      {
+        id: 'ny511',
+        adapter: 'ny511-events-v2',
+        name: '511NY traffic events',
+        attribution: 'powered by 511NY',
+        enabled: true,
+        pollSeconds: 60,
+        // 511NY developer help: "Throttling is enabled. 10 calls every 60 seconds." One events call per poll.
+        rateLimit: { calls: 10, perSeconds: 60 },
+        rightsId: 'ny511',
+        options: { baseUrl: 'https://511ny.org', keyEnv: 'NY511_API_KEY' },
+      },
+      {
+        id: 'nj511',
+        adapter: 'nj511-rss',
+        name: '511NJ incidents + construction (RSS)',
+        attribution: 'Source: 511NJ',
+        enabled: true,
+        // The RSS channel advertises <ttl>1</ttl> (minutes); two feeds per poll, once a minute.
+        pollSeconds: 60,
+        rateLimit: { calls: 2, perSeconds: 60 },
+        rightsId: 'nj511-rss',
+        options: {
+          incidentsUrl: 'https://511nj.org/client/rest/rss/RSSActiveIncidents',
+          constructionUrl: 'https://511nj.org/client/rest/rss/RSSActiveConstruction',
+        },
+      },
+    ],
+    feedStaleSeconds: 300,
+    pollInProcess: true,
+    lockTtlSeconds: 90,
+    corridorBufferM: 150,
+    reroute: { minSeverity: 'MAJOR', blockingTriggers: true },
+    maxAvoid: 5,
   },
   tolls: {
     departureBucketSeconds: 900, // same as routing: a cached route maps to one toll estimate

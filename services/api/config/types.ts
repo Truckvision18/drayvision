@@ -52,7 +52,6 @@ export const configSchema = z.object({
     routing: z.enum(['mock', 'valhalla', 'graphhopper']),
     /** Toll provider registry id (providers/tolls/registry.ts): 'mock', 'tollsmart', or any registered adapter. */
     tolls: z.string().min(1),
-    traffic: z.enum(['mock', 'ny511']),
     cameras: z.enum(['mock', 'ny511']),
     imagery: z.enum(['mock', 'google']),
   }),
@@ -113,6 +112,42 @@ export const configSchema = z.object({
     staleSourceDays: positiveInt,
     /** Refuse to start with an empty restriction dataset (pilot / prod): never validate against nothing. */
     requireRestrictionData: z.boolean(),
+  }),
+  /**
+   * Live traffic (Phase 7). Every feed is polled server-side by ONE worker, within the
+   * feed's rate limit, into our cache; requests only ever read that cache (never per driver,
+   * never from devices). A new state = an adapter file + an entry in `feeds`.
+   */
+  traffic: z.object({
+    feeds: z.array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9-]+$/),
+        /** Adapter registry id (providers/traffic/registry.ts). */
+        adapter: z.string().min(1),
+        name: z.string().min(1),
+        /** Shown with every item from this feed. */
+        attribution: z.string().min(1),
+        enabled: z.boolean(),
+        pollSeconds: positiveInt,
+        /** The source's published request limit — the worker never exceeds it. */
+        rateLimit: z.object({ calls: positiveInt, perSeconds: positiveInt }),
+        rightsId: z.string().min(1),
+        /** Adapter options (URLs, the env var holding the key …). */
+        options: z.record(z.string(), z.string()).default({}),
+      }),
+    ),
+    /** A feed with no successful poll for this long is STALE: its items are withheld everywhere. */
+    feedStaleSeconds: positiveInt,
+    /** Run the poller inside the API process (dev). Pilot/prod run it as the separate worker. */
+    pollInProcess: z.boolean(),
+    /** Single-worker lock lease (s); renewed every tick by the worker that holds it. */
+    lockTtlSeconds: positiveInt,
+    /** Distance from a route within which an item is "on the route" (m). */
+    corridorBufferM: z.number().positive(),
+    /** Which items are severe enough to offer a validated reroute. */
+    reroute: z.object({ minSeverity: z.enum(['MINOR', 'MODERATE', 'MAJOR']), blockingTriggers: z.boolean() }),
+    /** At most this many items may be avoided in one route request. */
+    maxAvoid: positiveInt,
   }),
   /** Toll estimates (Phase 6). */
   tolls: z.object({

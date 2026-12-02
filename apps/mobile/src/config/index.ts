@@ -21,6 +21,7 @@ const defaults: MobileConfig = {
   },
   voice: { language: 'en-US', rate: 0.5, staleAfterMs: 8_000, maxPending: 3, maxUtteranceMs: 3_000, msPerChar: 90 },
   debug: { mapUsagePanel: true },
+  traffic: { navPollSeconds: 60, bannerLookaheadM: 16_000, detourClearanceM: 150 },
   safety: {
     movingSpeedMps: 2.2, // ~5 mph
     parkedSpeedMps: 0.5,

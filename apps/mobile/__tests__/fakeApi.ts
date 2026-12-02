@@ -5,6 +5,8 @@ import {
   profileCompleteness,
   HazardReportCreateSchema,
   TruckProfileCreateSchema,
+  TRAFFIC_DISCLAIMER,
+  type TrafficCorridorResponse,
   TruckProfileSchema,
   type Facility,
   type Hazard,
@@ -14,7 +16,7 @@ import {
   type RouteRequest,
   type SponsoredListing,
   type TileConfig,
-  type TrafficEvent,
+  type TrafficItem,
   type RouteResponse,
   type TruckProfile,
   type TruckProfileCreate,
@@ -34,6 +36,9 @@ export function fakeApi(initial: TruckProfile[] = []) {
   let clock = Date.parse('2026-11-06T12:00:00Z');
   const ts = () => new Date((clock += 1000)).toISOString();
 
+  const trafficCorridor = jest.fn(
+    async (): Promise<TrafficCorridorResponse> => ({ on_route: [], speeds: [], feeds: [], disclaimer: TRAFFIC_DISCLAIMER, as_of: '2026-11-30T21:00:00.000Z' }),
+  );
   const route = jest.fn(async (req: RouteRequest): Promise<RouteResponse> => {
     const p = profiles.find((x) => x.id === req.truck_profile_id);
     if (!p) throw new ApiError(404, { error: 'PROFILE_NOT_FOUND', message: 'not found' });
@@ -63,6 +68,7 @@ export function fakeApi(initial: TruckProfile[] = []) {
       }),
     ),
     restrictions: jest.fn(async () => overlays.restrictions),
+    trafficCorridor,
     tollProvider: jest.fn(async () => ({
       provider: 'tollsmart',
       display_name: 'Tollsmart',
@@ -130,6 +136,7 @@ export function fakeApi(initial: TruckProfile[] = []) {
   return {
     api,
     route,
+    trafficCorridor,
     /** Flip the server's tile-source flag (what ops would do in config). */
     setTileSource: (source: TileConfig['source']) => {
       tile = tileConfigFixture(source);
@@ -172,7 +179,28 @@ export function tileConfigFixture(source: TileConfig['source']): TileConfig {
 
 const src = { kind: 'OFFICIAL' as const, name: 'fixture', dataset_version: '1', retrieved_at: '2026-11-01T00:00:00Z', rights_id: 'osm' };
 
-export function overlayFixtures(): { restrictions: Hazard[]; traffic: TrafficEvent[]; facilities: Facility[]; sponsored: SponsoredListing[] } {
+/** A live traffic item as /traffic returns it (with its source timestamp and attribution). */
+export function trafficItem(over: Partial<TrafficItem> = {}): TrafficItem {
+  return {
+    id: 'ny511:crash-1',
+    type: 'INCIDENT',
+    location: { lng: 0.005, lat: 0.005 },
+    severity: 'MAJOR',
+    blocking: true,
+    severity_basis: 'SOURCE',
+    description: 'Crash, all lanes closed',
+    roadway: 'I-278',
+    direction: 'Eastbound',
+    lanes: 'All lanes',
+    source: { feed_id: 'ny511', attribution: 'powered by 511NY', agency: null, source_id: 'crash-1' },
+    published_at: '2026-11-06T12:57:00.000Z',
+    starts_at: null,
+    expires_at: null,
+    ...over,
+  };
+}
+
+export function overlayFixtures(): { restrictions: Hazard[]; traffic: TrafficItem[]; facilities: Facility[]; sponsored: SponsoredListing[] } {
   return {
     restrictions: [
       {
@@ -200,7 +228,7 @@ export function overlayFixtures(): { restrictions: Hazard[]; traffic: TrafficEve
         retired: false,
       },
     ],
-    traffic: [{ id: 't1', kind: 'INCIDENT', severity: 'CAUTION', location: { lng: -74.12, lat: 40.69 }, description: 'crash', starts_at: null, ends_at: null, source: src }],
+    traffic: [trafficItem({ id: 'ny511:t1', location: { lng: -74.12, lat: 40.69 } })],
     facilities: [
       {
         id: 'fac-1',

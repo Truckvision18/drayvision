@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Camera, Facility, Hazard, SponsoredListing, TrafficEvent } from '@drayvision/shared';
+import type { Camera, Facility, Hazard, SponsoredListing, TrafficItem } from '@drayvision/shared';
 import type { BBox, MapApi } from '../api/client';
 import { config } from '../config';
 import type { LayerToggles } from './MapLayersContext';
 
 export interface FetchedOverlays {
   restrictions: Hazard[];
-  traffic: TrafficEvent[];
+  traffic: TrafficItem[];
   cameras: Camera[];
   facilities: Facility[];
   sponsored: SponsoredListing[];

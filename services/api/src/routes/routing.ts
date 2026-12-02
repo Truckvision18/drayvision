@@ -112,8 +112,15 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
    * Engine candidates → safety-validated (Phase 5, logged). The expensive, shareable part.
    * Every candidate — primary or alternate, initial or reroute — is validated.
    */
-  async function compute(origin: LngLat, destination: LngLat, profile: CompleteTruckProfile, accountId: string, reason: 'initial' | 'reroute'): Promise<Computed> {
-    const engineRoutes = await providers.routing.route({ origin, destination, profile, alternates: config.routing.alternates });
+  async function compute(
+    origin: LngLat,
+    destination: LngLat,
+    profile: CompleteTruckProfile,
+    accountId: string,
+    reason: 'initial' | 'reroute',
+    exclude: LngLat[],
+  ): Promise<Computed> {
+    const engineRoutes = await providers.routing.route({ origin, destination, profile, alternates: config.routing.alternates, exclude });
     const candidates: Computed['candidates'] = [];
     for (const [i, engine] of engineRoutes.entries()) {
       const route_id = randomUUID();
@@ -152,6 +159,9 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
     const departure = new Date(body.departure_time);
     const origin = { lng: round(body.origin.lng), lat: round(body.origin.lat) };
     const dest = { lng: round(destination.point.lng), lat: round(destination.point.lat) };
+    // Live incidents to go around: only ones that are still current (fresh feed, not expired).
+    const avoid = (await ctx.traffic.byIds(body.avoid_traffic.slice(0, config.traffic.maxAvoid))).sort((a, b) => a.id.localeCompare(b.id));
+    const exclude = avoid.map((i) => i.location);
 
     const key = `route:${stableKey({
       o: origin,
@@ -164,8 +174,10 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
       e: providers.routing.engine,
       r: data.restrictions.current.version,
       rr: RIGHTS_REGISTRY_VERSION,
+      x: avoid.map((i) => i.id),
     })}`;
-    const { computed } = await computeShared(key, () => compute(origin, dest, profile, accountId, body.reason));
+    const { computed } = await computeShared(key, () => compute(origin, dest, profile, accountId, body.reason, exclude));
+    const live = await ctx.traffic.current();
 
     const all: Route[] = [];
     for (const [i, c] of computed.candidates.entries()) {
@@ -187,6 +199,7 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
         candidate_index: i,
         departure_time: departure.toISOString(),
         toll,
+        traffic_on_route: await ctx.traffic.corridor(c.engine.geometry, 0, live.items),
         safety_result: c.safety,
         data_versions: {
           routing_graph: c.engine.graph_version,
@@ -202,7 +215,7 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
     }
     // Phase 5 has veto power: REJECTed candidates are never offered; the first safe alternate is
     // promoted; if none is safe the driver gets "no verified safe route found" with the hazards.
-    const response = selectRoutes(all, profile);
+    const response = { ...selectRoutes(all, profile), avoided_traffic: avoid.map((i) => i.id) };
     req.log.info(
       {
         route_ids: all.map((r) => r.route_id),

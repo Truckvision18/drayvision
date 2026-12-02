@@ -8,7 +8,6 @@ import type { AppConfig, DeepPartial } from './types.js';
 export const pilot: DeepPartial<AppConfig> = {
   providers: {
     tolls: 'tollsmart',
-    traffic: 'ny511',
     cameras: 'ny511',
     imagery: 'google',
   },
@@ -27,6 +26,8 @@ export const pilot: DeepPartial<AppConfig> = {
   rights: { allowUnverified: false },
   // Routes are never validated against an empty restriction dataset outside dev/test.
   safety: { requireRestrictionData: true },
+  // Feeds are polled by the separate worker process (Phase 13 compose service), not the API.
+  traffic: { pollInProcess: false },
   // Never trust a client-supplied account id outside dev/test.
   auth: { mode: 'token' },
 };

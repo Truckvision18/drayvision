@@ -1,4 +1,4 @@
-import type { BlockingHazard, LngLat, Route } from '@drayvision/shared';
+import { distanceToLine, type BlockingHazard, type LngLat, type Route, type TrafficItem } from '@drayvision/shared';
 import type { Progress } from './progress';
 
 /**
@@ -9,7 +9,7 @@ export type NavState =
   | { phase: 'idle'; destination: LngLat | null }
   | { phase: 'planning'; destination: LngLat }
   | { phase: 'previewing'; destination: LngLat; routes: Route[]; selected: number }
-  | { phase: 'navigating'; destination: LngLat; route: Route; progress: Progress | null; lastAnnouncement: string | null }
+  | { phase: 'navigating'; destination: LngLat; route: Route; progress: Progress | null; lastAnnouncement: string | null; offer: Offer | null }
   | { phase: 'rerouting'; destination: LngLat; route: Route }
   | { phase: 'arrived'; destination: LngLat; route: Route }
   | { phase: 'error'; destination: LngLat | null; message: string }
@@ -18,6 +18,16 @@ export type NavState =
    * offered — not even "with a warning" — and the blocking hazards are listed.
    */
   | { phase: 'no-safe-route'; destination: LngLat; message: string; hazards: BlockingHazard[]; during: 'planning' | 'reroute' };
+
+/**
+ * Phase 7: a severe incident ahead → the driver may ask for a way around it. The detour is a
+ * NEW route (validated by the server like any other) and is only OFFERED — the driver accepts
+ * or keeps the current route. The route never changes silently.
+ */
+export type Offer =
+  | { status: 'searching'; avoiding: TrafficItem }
+  | { status: 'ready'; avoiding: TrafficItem; route: Route }
+  | { status: 'none'; avoiding: TrafficItem; message: string };
 
 /** What the server said when it offered nothing (NO_VERIFIED_SAFE_ROUTE). */
 export interface Refusal {
@@ -38,6 +48,12 @@ export type NavEvent =
   | { type: 'PROFILE_CHANGED' }
   | { type: 'REROUTED'; routes: Route[]; refusal?: Refusal }
   | { type: 'ARRIVED' }
+  | { type: 'OFFER_SEARCH'; avoiding: TrafficItem }
+  /** `clearanceM`: how far the detour must stay from the avoided item (config.traffic.detourClearanceM). */
+  | { type: 'OFFER_READY'; route: Route; clearanceM: number }
+  | { type: 'OFFER_NONE'; message: string }
+  | { type: 'ACCEPT_OFFER' }
+  | { type: 'DISMISS_OFFER' }
   | { type: 'FAIL'; message: string }
   | { type: 'CANCEL' };
 
@@ -45,6 +61,8 @@ export const initialNav: NavState = { phase: 'idle', destination: null };
 
 /** Safety: never offer a route the safety layer rejected, whatever the server sent. */
 const navigable = (routes: Route[]): Route[] => routes.filter((r) => r.safety_result.status !== 'REJECT');
+
+export const NO_DETOUR_MESSAGE = 'No verified safe way around it was found. Stay on your route and use caution.';
 
 export const NO_SAFE_ROUTE_MESSAGE = 'No verified safe route found for your truck. DrayVision will not show a route it could not verify.';
 
@@ -76,7 +94,7 @@ export function navReducer(s: NavState, e: NavEvent): NavState {
     case 'START': {
       if (s.phase !== 'previewing') return s;
       const route = s.routes[s.selected];
-      return route ? { phase: 'navigating', destination: s.destination, route, progress: null, lastAnnouncement: null } : s;
+      return route ? { phase: 'navigating', destination: s.destination, route, progress: null, lastAnnouncement: null, offer: null } : s;
     }
     case 'PROGRESS':
       return s.phase === 'navigating' ? { ...s, progress: e.progress } : s;
@@ -88,13 +106,34 @@ export function navReducer(s: NavState, e: NavEvent): NavState {
       if (s.phase !== 'rerouting') return s;
       const [route] = navigable(e.routes);
       return route
-        ? { phase: 'navigating', destination: s.destination, route, progress: null, lastAnnouncement: null }
+        ? { phase: 'navigating', destination: s.destination, route, progress: null, lastAnnouncement: null, offer: null }
         : { phase: 'no-safe-route', destination: s.destination, message: e.refusal?.message ?? NO_SAFE_ROUTE_MESSAGE, hazards: e.refusal?.hazards ?? [], during: 'reroute' };
     }
     case 'PROFILE_CHANGED':
       if (s.phase === 'previewing') return { phase: 'planning', destination: s.destination };
       if (s.phase === 'navigating') return { phase: 'rerouting', destination: s.destination, route: s.route };
       return s;
+    case 'OFFER_SEARCH':
+      return s.phase === 'navigating' && !s.offer ? { ...s, offer: { status: 'searching', avoiding: e.avoiding } } : s;
+    case 'OFFER_READY': {
+      if (s.phase !== 'navigating' || s.offer?.status !== 'searching') return s;
+      // Last line of defence: only a validated route that really avoids the item can be offered —
+      // judged by WHERE the item is, not only its id (an agency may re-publish it under a new id).
+      const avoiding = s.offer.avoiding;
+      const ok =
+        navigable([e.route]).length === 1 &&
+        !e.route.traffic_on_route.some((t) => t.item.id === avoiding.id) &&
+        distanceToLine(avoiding.location, e.route.geometry).distanceM > e.clearanceM;
+      return ok ? { ...s, offer: { status: 'ready', avoiding: s.offer.avoiding, route: e.route } } : { ...s, offer: { status: 'none', avoiding: s.offer.avoiding, message: NO_DETOUR_MESSAGE } };
+    }
+    case 'OFFER_NONE':
+      return s.phase === 'navigating' && s.offer?.status === 'searching' ? { ...s, offer: { status: 'none', avoiding: s.offer.avoiding, message: e.message } } : s;
+    case 'ACCEPT_OFFER':
+      return s.phase === 'navigating' && s.offer?.status === 'ready'
+        ? { phase: 'navigating', destination: s.destination, route: s.offer.route, progress: null, lastAnnouncement: null, offer: null }
+        : s;
+    case 'DISMISS_OFFER':
+      return s.phase === 'navigating' ? { ...s, offer: null } : s;
     case 'ARRIVED':
       return s.phase === 'navigating' ? { phase: 'arrived', destination: s.destination, route: s.route } : s;
   }

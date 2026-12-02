@@ -7,7 +7,7 @@ import {
   type MapLayerId,
   type Route,
   type SponsoredListing,
-  type TrafficEvent,
+  type TrafficItem,
 } from '@drayvision/shared';
 import { colors } from '../theme';
 
@@ -19,7 +19,7 @@ export interface OverlayData {
   route: Route | null;
   /** Verified restrictions in view (GET /restrictions). */
   restrictions: Hazard[];
-  traffic: TrafficEvent[];
+  traffic: TrafficItem[];
   cameras: Camera[];
   facilities: Facility[];
   sponsored: SponsoredListing[];
@@ -57,7 +57,7 @@ export function geoJSONFor(layer: MapLayerId, d: OverlayData): FC {
     case 'hazards':
       return hazardsGeoJSON(d);
     case 'traffic':
-      return fc(d.traffic.map((e) => point(e.location.lng, e.location.lat, { id: e.id, kind: e.kind, severity: e.severity })));
+      return fc(d.traffic.map((e) => point(e.location.lng, e.location.lat, { id: e.id, kind: e.type, severity: e.severity, blocking: e.blocking })));
     case 'cameras':
       return fc(d.cameras.map((c) => point(c.location.lng, c.location.lat, { id: c.id, name: c.name })));
     case 'facilities':
@@ -102,7 +102,13 @@ export const LAYER_SPECS: Record<MapLayerId, SubLayerSpec[]> = {
     {
       id: 'dv-traffic',
       type: 'circle',
-      paint: { 'circle-color': ['match', ['get', 'severity'], 'BLOCKING', '#b91c1c', 'CAUTION', '#f59e0b', '#fcd34d'], 'circle-radius': 7, 'circle-stroke-color': '#000', 'circle-stroke-width': 1 },
+      // Red: blocking or major; amber: moderate; pale: minor / unknown severity.
+      paint: {
+        'circle-color': ['case', ['get', 'blocking'], '#b91c1c', ['match', ['get', 'severity'], 'MAJOR', '#b91c1c', 'MODERATE', '#f59e0b', '#fcd34d']],
+        'circle-radius': 7,
+        'circle-stroke-color': '#000',
+        'circle-stroke-width': 1,
+      },
     },
   ],
   cameras: [{ id: 'dv-cameras', type: 'circle', paint: { 'circle-color': '#2563eb', 'circle-radius': 6, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } }],

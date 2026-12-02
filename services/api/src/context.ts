@@ -9,6 +9,7 @@ import type { TileUpstream } from './tiles/upstream.js';
 import type { MapUsageStore } from './tiles/usage.js';
 import type { ValidationLogStore } from './safety/log.js';
 import type { HazardReportStore } from './reports/repo.js';
+import type { TrafficService } from './providers/traffic/service.js';
 
 /** Everything a route handler needs. Built once at boot; fully injectable for tests. */
 export interface AppContext {
@@ -28,6 +29,8 @@ export interface AppContext {
   validations: ValidationLogStore;
   /** Driver hazard reports and their review queue (Phase 5). */
   hazardReports: HazardReportStore;
+  /** Live traffic from the worker's feed snapshots (Phase 7) — never calls a source. */
+  traffic: TrafficService;
   /** Process environment (tile config reads deployment flags / keys from it). */
   env: NodeJS.ProcessEnv;
   build: { version: string; gitSha: string };
