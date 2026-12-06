@@ -26,6 +26,20 @@ export const ApiErrorCodeSchema = z.enum([
   'CAMERA_NOT_REGISTERED',
   /** Phase 8: the camera may be linked to (official page), never embedded. */
   'CAMERA_LINK_ONLY',
+  /** Phase 10: contributions are made only while parked. */
+  'NOT_PARKED',
+  /** Phase 10: photography is prohibited where the photo was taken / of this facility. */
+  'PHOTO_PROHIBITED_LOCATION',
+  /** Phase 10: no face / plate redaction is configured, so photos are refused (fail closed). */
+  'PHOTO_REDACTION_UNAVAILABLE',
+  /** Phase 10: not a JPEG / PNG we can process, or too large. */
+  'UNSUPPORTED_IMAGE',
+  /** Phase 10: NEW accounts can't validate until a moderator approves one of their contributions. */
+  'CONTRIBUTOR_NOT_ESTABLISHED',
+  'CONTRIBUTOR_SUSPENDED',
+  /** Phase 10: you can't confirm your own contribution, or confirm the same thing twice too soon. */
+  'VALIDATION_NOT_ALLOWED',
+  'CONTRIBUTION_STATE_CONFLICT',
   'INTERNAL',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;

@@ -1,18 +1,29 @@
 import { createContext } from './bootstrap.js';
 import { nodeFetcher, TrafficPoller } from './providers/traffic/poller.js';
+import { MaintenanceScheduler } from './contributions/scheduler.js';
 
 /**
  * The worker process (pilot / prod): polls every traffic feed — once, for the whole fleet —
- * into the shared cache. Several replicas are safe: only the lock holder polls.
- * Phase 13 adds image processing and aggregates here.
+ * into the shared cache, and runs contribution maintenance (Phase 10: driver-verified entrance
+ * decay, purge of retained originals) once per interval. Several replicas are safe: only the lock
+ * holder polls, and each maintenance interval runs on one replica.
  */
 async function main(): Promise<void> {
   const ctx = createContext();
   const log = (msg: string, extra: Record<string, unknown> = {}) => console.log(JSON.stringify({ level: 'warn', msg, ...extra, time: new Date().toISOString() }));
   const poller = new TrafficPoller({ config: ctx.config, cache: ctx.cache, meter: ctx.meter, env: ctx.env, fetcher: nodeFetcher, now: () => new Date(), log });
   poller.start();
+  const maintenance = new MaintenanceScheduler({
+    contributions: ctx.contributions,
+    cache: ctx.cache,
+    intervalSeconds: ctx.config.contributions.maintenanceIntervalSeconds,
+    now: () => new Date(),
+    log,
+  });
+  maintenance.start();
   const stop = async (): Promise<void> => {
     poller.stop();
+    maintenance.stop();
     await Promise.allSettled([ctx.cache.close(), ctx.repo.close()]);
     process.exit(0);
   };

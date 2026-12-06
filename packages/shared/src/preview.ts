@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IdSchema, IsoDateTimeSchema, LngLatSchema } from './geo.js';
-import { FacilityKindSchema, FacilitySchema, NavigationTargetSchema } from './facility.js';
+import { PhotoLabelSchema } from './contribution.js';
+import { EntranceReviewReasonSchema, FacilityKindSchema, FacilitySchema, NavigationTargetSchema } from './facility.js';
 
 /**
  * Destination Preview & Know Before You Go (Phase 9).
@@ -74,13 +75,28 @@ export const AerialViewSchema = z.object({
 });
 export type AerialView = z.infer<typeof AerialViewSchema>;
 
-/** Verified driver photos come from the Phase 10 contribution flow. Until then: none, said plainly. */
+/**
+ * Verified driver photos (Phase 10): blurred, metadata-free public copies that a moderator or two
+ * independent drivers verified. Each shows its capture date and the last time someone confirmed it.
+ */
 export const DriverPhotoSchema = z.object({
   id: IdSchema,
-  image_path: z.string().min(1),
-  labels: z.array(z.string().min(1)).min(1),
+  /** Our API path for the public copy. */
+  image_path: z.string().startsWith('/contributions/'),
+  labels: z.array(PhotoLabelSchema).min(1),
   captured_at: IsoDateTimeSchema,
+  /** EXIF capture time when the photo had one; otherwise what the device said, or the upload time. */
+  captured_at_source: z.enum(['EXIF', 'DEVICE', 'UPLOAD_TIME']),
+  last_confirmed_at: IsoDateTimeSchema.nullable(),
+  verified_via: z.enum(['MODERATOR', 'DRIVER_CONFIRMATIONS']),
+  /** DISPUTED: a driver said it is outdated or the entrance is wrong; a reviewer is checking. */
+  status: z.enum(['VERIFIED', 'DISPUTED']),
+  dispute: z.string().min(1).nullable(),
+  /** The entrance pin, for TRUCK_ENTRANCE photos. */
+  pin: LngLatSchema.nullable(),
+  attribution: z.string().min(1),
 });
+export type DriverPhoto = z.infer<typeof DriverPhotoSchema>;
 export const DriverPhotosSchema = z.object({
   status: z.enum(['OK', 'NONE_YET']),
   photos: z.array(DriverPhotoSchema),
@@ -91,12 +107,15 @@ export type DriverPhotos = z.infer<typeof DriverPhotosSchema>;
 /** Recent reported conditions at the facility, each with its age and validation state. */
 export const FacilityConditionSchema = z.object({
   id: IdSchema,
-  kind: z.enum(['STAGING', 'WAIT', 'PARKING', 'ENTRANCE_CHANGE']),
+  kind: z.enum(['STAGING', 'WAIT', 'PARKING', 'ENTRANCE_CHANGE', 'ENTRANCE_BLOCKED', 'CONSTRUCTION']),
   summary: z.string().min(1),
   reported_at: IsoDateTimeSchema,
   age_s: z.number().int().nonnegative(),
+  /** CONFIRMED: an official feed, or reported independently by more than one driver. */
   validation: z.enum(['UNVALIDATED', 'CONFIRMED', 'DISPUTED']),
   source: z.string().min(1),
+  /** Driver condition reports expire on their own (Phase 10); null for other kinds. */
+  expires_at: IsoDateTimeSchema.nullable().default(null),
 });
 export type FacilityCondition = z.infer<typeof FacilityConditionSchema>;
 
@@ -111,10 +130,22 @@ export const FacilityConditionsSchema = z.object({
 });
 export type FacilityConditions = z.infer<typeof FacilityConditionsSchema>;
 
+/** An entrance a driver reported moved / closed / wrong: not used for navigation until a reviewer decides. */
+export const EntranceDisputeSchema = z.object({
+  entrance_id: IdSchema,
+  street: z.string().min(1),
+  reason: EntranceReviewReasonSchema,
+  reported_at: IsoDateTimeSchema,
+  message: z.string().min(1),
+});
+export type EntranceDispute = z.infer<typeof EntranceDisputeSchema>;
+
 /** GET /facilities/:id/preview */
 export const DestinationPreviewSchema = z.object({
   facility: FacilitySchema,
   target: NavigationTargetSchema,
+  /** Disputed entrances (Phase 10), shown in Know Before You Go. */
+  entrance_disputes: z.array(EntranceDisputeSchema).default([]),
   street_level: StreetLevelSchema,
   aerial: AerialViewSchema,
   driver_photos: DriverPhotosSchema,

@@ -21,6 +21,11 @@ import { mockRouting } from '../src/providers/mock.js';
 import type { RoutingProvider } from '../src/providers/types.js';
 import { mockTileUpstream, type TileUpstream } from '../src/tiles/upstream.js';
 import { MemoryMapUsage } from '../src/tiles/usage.js';
+import { MemoryImageStore } from '../src/contributions/images.js';
+import { FixtureDetector, PhotoPipeline, type RedactionDetector } from '../src/contributions/pipeline.js';
+import { ContributionService } from '../src/contributions/service.js';
+import { MemoryContributionStore } from '../src/contributions/store.js';
+import { NoPhotoZones } from '../src/contributions/zones.js';
 
 export const ACCOUNT = 'acct-test-1';
 export const OTHER_ACCOUNT = 'acct-test-2';
@@ -102,6 +107,10 @@ export const facility: Facility = {
       verified_at: '2026-01-01T00:00:00.000Z',
       source: 'OFFICIAL',
       notes: null,
+      last_confirmed_at: null,
+      review: null,
+      contribution_id: null,
+      decayed_at: null,
     },
   ],
   receiving_office: null,
@@ -132,6 +141,8 @@ export function testContext(
     env?: NodeJS.ProcessEnv;
     fetchImage?: ImageFetcher;
     waits?: WaitTimeObservation[];
+    /** Phase 10: the face / plate detector (default: a fixture that finds nothing); null = none configured. */
+    detector?: RedactionDetector | null;
   } = {},
 ): AppContext {
   const config = loadConfig('test', opts.config ?? {}, {});
@@ -146,12 +157,13 @@ export function testContext(
     environment: config.environment,
     minRefreshIntervalSeconds: config.cameras.minRefreshIntervalSeconds,
   });
+  const repo = new MemoryRepository(facilities, [], opts.waits ?? []);
   const ctx: AppContext = {
     config,
     providers: { ...mockProviders, ...opts.providers },
     cache,
     meter,
-    repo: new MemoryRepository(facilities, [], opts.waits ?? []),
+    repo,
     profiles: new MemoryProfileRepository(),
     data: {
       restrictions: opts.datasets ?? new RestrictionDatasets(datasetOf(opts.restrictions ?? [], TEST_RESTRICTIONS_VERSION, config.safety)),
@@ -174,6 +186,15 @@ export function testContext(
       meter,
       traffic: { current: () => ctx.traffic.current() },
       fetchImage: opts.fetchImage ?? noNetworkImages,
+      now: () => ctx.now(),
+    }),
+    contributions: new ContributionService({
+      config,
+      repo,
+      store: new MemoryContributionStore(),
+      images: new MemoryImageStore(),
+      pipeline: new PhotoPipeline(config.contributions.photo, opts.detector === undefined ? new FixtureDetector() : opts.detector),
+      zones: NoPhotoZones.load(config.contributions.noPhotoZoneFiles),
       now: () => ctx.now(),
     }),
     env: opts.env ?? {},

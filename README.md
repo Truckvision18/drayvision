@@ -118,8 +118,16 @@ Cameras (Phase 8): `GET /cameras?bbox=`, `POST /cameras/corridor`, `GET /cameras
 Destination preview (Phase 9): `GET /destinations/resolve?q=`, `GET /facilities/:id/preview`,
 `GET /imagery/street/:provider/:id[?heading=]`.
 
+Driver contributions (Phase 10, parked only): `GET /contributor/me`,
+`GET /contributions/photo-policy`, `GET /contributions/no-photo-zones`, `POST /contributions/photos`,
+`POST /contributions/notes`, `POST /facilities/:id/conditions`, `GET /contributions/mine`,
+`GET /facilities/:id/contributions/open`, `POST /contributions/:id/validations`,
+`POST /facilities/:id/entrances/:entranceId/validations`, `GET /contributions/:id/photo`.
+Facility operators (no account): `POST /facilities/:id/operator-flags`.
+
 Ops (need `x-ops-token` outside dev/test): `GET /meter`, `GET /traffic/feeds`, `GET /cameras/registry`, `GET /usage/maps`, `POST /safety/replay`,
-`GET /safety/validations?route_id=`, `GET|POST /review/hazard-reports…`.
+`GET /safety/validations?route_id=`, `GET|POST /review/hazard-reports…`, `/moderation/…` (Phase 10 queue,
+decisions, operator flags, log, maintenance).
 
 Every request and response body is defined once in `packages/shared` as a zod schema, and the
 TypeScript types are derived from it. Every error is `{ error: CODE, message }` (`ApiErrorSchema`).
@@ -251,6 +259,68 @@ as inches typed into a metres field.
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
 
+## Phase 10: driver contributions & moderation
+
+Drivers add what they know about a facility, from a parked truck only. Nothing they send is
+public, or changes navigation, until it is verified.
+
+- **What drivers can send** (Know Before You Go → "Add what you know", behind the shared
+  parked-only gate `uploads`):
+  - **Photos** with fixed labels: truck entrance (with a map pin and its street), security gate,
+    receiving office, staging area, loading docks, parking available, no overnight parking,
+    entrance moved / closed, other (needs a note). The system camera only, a fresh capture, never
+    the photo library, never saved to the camera roll. The app shows the public-roads reminder
+    first.
+  - **Notes**: hours observed, check-in procedure, staging / wait, free text.
+  - **Conditions**: entrance blocked, construction, unusual wait (with a rough duration). They are
+    live at once, labelled "not yet validated", **confirmed** once two drivers report the same
+    thing, and expire on their own (`contributions.conditionTtlSeconds`, 72 h).
+  - **Confirmations**: "entrance correct", "entrance wrong", "photo outdated", on the verified
+    entrance and on other drivers' open pins.
+- **No-photo zones** (`data/no-photo-zones/`): the app asks `GET /contributions/photo-policy`
+  **before the camera opens**, and a refusal never opens it. The server checks again at upload,
+  against the device location, the pin, the facility and the photo's EXIF location. Each zone
+  names its source. **The list ships empty**: it needs sourced entries (see its README).
+- **The photo pipeline** (`services/api/src/contributions/pipeline.ts`): JPEG / PNG only, with a
+  size and pixel cap. Orientation is applied, then the photo is resized. Faces and licence plates
+  are found by a detector, then pixelated and blurred with padding. The output is re-encoded with
+  **no EXIF / XMP / IPTC / ICC metadata**, and the pipeline refuses to return a copy that still
+  has any. The EXIF capture time (offset-corrected) and location are read for checks (far from
+  the pin, capture in the future, old capture), and the raw location is never stored. The
+  unblurred original is **deleted** after processing unless `contributions.originals.retain` is
+  set with a documented `reason`; a retained original gets a deletion date, and the worker
+  purges it then.
+- **Entrance states**: UNVERIFIED → DRIVER_VERIFIED (2 independent confirmations from ESTABLISHED
+  drivers, or a moderator) → NEEDS_REVIEW (a driver reports it moved / closed / wrong: it stops
+  being a navigation target at once, and navigation falls back to another verified entrance or
+  the address point) → upheld, or retired. A DRIVER_VERIFIED entrance nobody has confirmed for
+  `decayAfterDays` (365) goes back to UNVERIFIED, and its pin re-opens for confirmations.
+  Know Before You Go shows each photo's capture date and last-confirmed date, and an entrance
+  dispute banner.
+- **Trust**: a NEW account's contributions go to moderators only, and its confirmations don't
+  count. A moderator approving one of its contributions makes it ESTABLISHED. Drivers can't
+  confirm their own work or confirm twice in a round. Daily limits per account
+  (`contributions.perAccountPerDay`). SUSPENDED accounts can't contribute.
+- **Moderation** (ops, `x-ops-token` outside dev/test): `GET /moderation/queue` (entrance disputes
+  first, then disputed contributions, operator flags, new contributions; each with its SLA state,
+  `moderationSlaHours`), decisions (approve / reject / edit labels / uphold / retire), entrance
+  decisions, contributor state, operator flags, and `GET /moderation/log`: **append-only**,
+  enforced by a database trigger. A rejection reason is shown to the contributor in "My
+  contributions" (Reports tab).
+- **Facility operators** can flag a contribution (`POST /facilities/:id/operator-flags`, no
+  account, rate-limited per facility). A flag is not a takedown: a moderator upholds or dismisses
+  it, and the decision is logged.
+- **Privacy**: other drivers never see who contributed. Confirmation replies are the public view
+  only, and moderator identities stay internal. Photos are served only by
+  `GET /contributions/:id/photo`, which checks status and viewer for every request.
+- **Storage**: Postgres (`006_contributions.sql`) and photos in the `contributions` volume
+  (`var/contributions` in dev). The worker runs maintenance (decay and the original purge) once per
+  `maintenanceIntervalSeconds` across replicas.
+- **Fail-closed until decided** (see the flags below): photo uploads answer `503` until a face /
+  plate detector is chosen (`contributions.redaction.detector: none`). In pilot / prod,
+  everything answers `451` until the contributor licence is in our Terms (the
+  `driver-contributions` rights entry is unverified).
+
 ## Phase 9: Destination Preview & Know Before You Go
 
 The driver sees the right entrance, and what it looks like, before starting the trip.
@@ -300,8 +370,8 @@ The driver sees the right entrance, and what it looks like, before starting the 
   `preview.*`. Keys: `MAPILLARY_ACCESS_TOKEN` (pilot) and `GOOGLE_MAPS_API_KEY` (only with the
   fallback on). Pilot/prod refuse `imageryFallback: google` until
   `imagery.google.proxyApprovalRef` / `GOOGLE_STREETVIEW_PROXY_APPROVAL_REF` is set.
-- **Not yet**: verified driver photos and facility condition reports come from Phase 10. Until
-  then those sections say so plainly. Wait-time observations already show, with their age.
+- Verified driver photos, entrance disputes and driver condition reports come from Phase 10
+  (below). Wait-time observations show with their age.
 
 ## Phase 8: traffic cameras (authorized feeds only, parked-only viewing)
 
@@ -480,6 +550,13 @@ The driver sees the right entrance, and what it looks like, before starting the 
   terms ask for the logo when we serve images from our servers.
 - The Google Street View fallback is off in pilot until Google confirms in writing that serving
   its images through our API (keys never on devices) is allowed.
+- Phase 10 photos are refused until a face / plate detector is chosen (vendor or model, licence,
+  price and measured accuracy on real port photos). The fixture detector is test-only, and boot
+  refuses it elsewhere.
+- Driver contributions answer `451` in pilot / prod until the contributor licence is in our Terms
+  and counsel marks `driver-contributions` verified.
+- `data/no-photo-zones` ships empty: each zone needs a published source (military installations,
+  secure terminal areas, an upheld operator request).
 - The production camera registry (`data/cameras/registry.json`) has **no cameras**: the
   pilot shows none until each one is registered with its rights evidence. The 511NY camera
   inventory feed needs the 511NY key and its documentation, which are sent on approval, before
@@ -503,3 +580,7 @@ gate needs at least the following:_
 - [ ] Public Terms of Use and Privacy Policy published (Google Maps Platform requires them for Street View)
 - [ ] MapTiler confirms satellite (hybrid-v4) is included on our plan; satellite raster requests show up in the tile meter
 - [ ] On real iOS and Android devices: Google Street View images are not kept in the image cache (`no-store` / `cache: 'reload'`)
+- [ ] Phase 10: a face / plate detector is chosen and its recall measured on real port photos (target agreed with counsel); `contributions.redaction.detector` set
+- [ ] Phase 10: contributor licence in the published Terms → `driver-contributions` verified; App Store / Play privacy labels list photos and precise location
+- [ ] Phase 10: no-photo zones sourced (military installations near the port, secure terminal areas)
+- [ ] Phase 10: on real devices, the camera never opens while moving or inside a no-photo zone

@@ -160,6 +160,33 @@ export const defaults: Omit<AppConfig, 'environment'> = {
     mapillary: { baseUrl: 'https://graph.mapillary.com', limit: 5 },
     google: { baseUrl: 'https://maps.googleapis.com', size: '640x400', fovDeg: 90, proxyApprovalRef: null },
   },
+  contributions: {
+    confirmationsToVerify: 2,
+    decayAfterDays: 365, // 12 months without a confirmation → back to UNVERIFIED
+    conditionTtlSeconds: 72 * 3_600,
+    conditionCorroborations: 2,
+    revalidateAfterDays: 30,
+    perAccountPerDay: { photos: 10, newAccountPhotos: 3, notes: 5, conditions: 10, validations: 50 },
+    operatorFlagsPerFacilityPerDay: 20,
+    photo: {
+      maxUploadBytes: 8 * 1024 * 1024,
+      maxPixels: 40_000_000,
+      maxDimensionPx: 1_600,
+      jpegQuality: 80,
+      redactionPadding: 0.15,
+      redactionBlurSigma: 30,
+      exifMaxDistanceM: 300,
+      oldCaptureDays: 365,
+    },
+    // Fail closed: no detector chosen yet → photo uploads are refused (notes and conditions still work).
+    redaction: { detector: 'none' },
+    originals: { retain: false, reason: null, maxDays: 7 },
+    storage: { backend: 'file', dir: 'var/contributions' },
+    // Ships empty: every zone needs a source (see data/no-photo-zones/README.md).
+    noPhotoZoneFiles: ['data/no-photo-zones/zones.json'],
+    moderationSlaHours: 24,
+    maintenanceIntervalSeconds: 3_600,
+  },
   preview: {
     aerialZoom: 17,
     conditionsMaxAgeSeconds: 6 * 3_600,

@@ -1,4 +1,5 @@
-import React from 'react';
+import type { EntranceDispute } from '@drayvision/shared';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RouteCameras } from '../cameras/RouteCameras';
 import { NoSafeRoute } from '../components/NoSafeRoute';
@@ -6,6 +7,8 @@ import { TollLine } from '../components/TollLine';
 import { Button } from '../components/ui';
 import { useNav } from '../navigation/NavContext';
 import { activeRoute, type NavState } from '../navigation/navState';
+import { AddWhatYouKnow } from '../contrib/AddWhatYouKnow';
+import { DriverPhotos } from '../preview/DriverPhotos';
 import { AerialPreview } from '../preview/AerialPreview';
 import { useDestination } from '../preview/DestinationContext';
 import { DestinationSearch } from '../preview/DestinationSearch';
@@ -36,6 +39,7 @@ export function KnowBeforeYouGoScreen() {
   const preview = dest.preview;
   const targetNoun = preview?.target.kind === 'VERIFIED_ENTRANCE' ? 'entrance' : 'address';
   const canStart = state.phase === 'previewing' && route !== null && route.safety_result.status !== 'REJECT';
+  const [contributing, setContributing] = useState(false);
 
   return (
     <ScrollView style={styles.fill} contentContainerStyle={styles.content} testID="screen-KnowBeforeYouGo">
@@ -53,6 +57,7 @@ export function KnowBeforeYouGoScreen() {
               </View>
               <Button label="Change" kind="secondary" onPress={dest.clear} testID="kbyg-change-destination" />
             </View>
+            {preview.entrance_disputes.length > 0 ? <Disputes disputes={preview.entrance_disputes} /> : null}
             <EntranceTarget target={preview.target} />
             <Sub title="Street level">
               <StreetImages street={preview.street_level} targetNoun={targetNoun} />
@@ -61,12 +66,17 @@ export function KnowBeforeYouGoScreen() {
               <AerialPreview aerial={preview.aerial} />
             </Sub>
             <Sub title="Verified driver photos">
-              <Text style={styles.muted} testID="driver-photos">
-                {preview.driver_photos.status === 'NONE_YET' ? preview.driver_photos.message : `${preview.driver_photos.photos.length} verified photos`}
-              </Text>
+              <DriverPhotos photos={preview.driver_photos} />
             </Sub>
             <Sub title="Facility notes">
               <FacilityNotes facility={preview.facility} />
+            </Sub>
+            <Sub title="At the facility?">
+              {contributing ? (
+                <AddWhatYouKnow preview={preview} onSent={() => void dest.refresh()} />
+              ) : (
+                <Button label="Add what you know" kind="secondary" onPress={() => setContributing(true)} testID="kbyg-add-what-you-know" />
+              )}
             </Sub>
           </View>
         ) : (
@@ -107,6 +117,19 @@ export function KnowBeforeYouGoScreen() {
 
       <Button label="Start Navigation" onPress={() => dispatch({ type: 'START' })} disabled={!canStart} testID="kbyg-start" />
     </ScrollView>
+  );
+}
+
+/** Entrances a driver reported as moved, closed or wrong: navigation doesn't use them until a reviewer decides. */
+function Disputes({ disputes }: { disputes: EntranceDispute[] }) {
+  return (
+    <View style={styles.dispute} testID="entrance-disputes">
+      {disputes.map((d) => (
+        <Text key={d.entrance_id} style={styles.disputeText} testID={`entrance-dispute-${d.entrance_id}`}>
+          {d.message}
+        </Text>
+      ))}
+    </View>
   );
 }
 
@@ -172,4 +195,6 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: 15 },
   ok: { color: colors.ok },
   warn: { color: colors.warn },
+  dispute: { borderLeftWidth: 4, borderLeftColor: colors.warn, paddingLeft: space.sm, gap: space.xs },
+  disputeText: { color: colors.text, fontSize: 16, fontWeight: '600' },
 });

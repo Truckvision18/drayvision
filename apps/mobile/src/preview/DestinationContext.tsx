@@ -16,6 +16,11 @@ interface DestinationValue {
    * Know Before You Go screen has the whole trip picture.
    */
   previewFacility(facilityId: string): Promise<void>;
+  /**
+   * Reload the current preview (e.g. after a contribution changed the entrance under review).
+   * Re-aims and re-plans only if the navigation target moved.
+   */
+  refresh(): Promise<void>;
   clear(): void;
 }
 
@@ -49,6 +54,22 @@ export function DestinationProvider({ children }: { children: React.ReactNode })
     [api, dispatch, completeness?.complete],
   );
 
+  const refresh = useCallback(async () => {
+    if (!preview) return;
+    try {
+      const p = await api.facilityPreview(preview.facility.id);
+      setPreview(p);
+      const before = preview.target.coords;
+      const after = p.target.coords;
+      if (after && (!before || before.lng !== after.lng || before.lat !== after.lat)) {
+        dispatch({ type: 'SET_DESTINATION', destination: after });
+        if (completeness?.complete === true) dispatch({ type: 'PLAN' });
+      }
+    } catch {
+      // Keep showing the preview we have; the next manual preview will retry.
+    }
+  }, [api, preview, dispatch, completeness?.complete]);
+
   const clear = useCallback(() => {
     setPreview(null);
     setStatus('idle');
@@ -63,7 +84,7 @@ export function DestinationProvider({ children }: { children: React.ReactNode })
     if (dest && (dest.lng !== t.lng || dest.lat !== t.lat)) clear();
   }, [dest, preview, clear]);
 
-  const value = useMemo(() => ({ preview, status, error, previewFacility, clear }), [preview, status, error, previewFacility, clear]);
+  const value = useMemo(() => ({ preview, status, error, previewFacility, refresh, clear }), [preview, status, error, previewFacility, refresh, clear]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

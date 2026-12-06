@@ -4,6 +4,17 @@
  * in @drayvision/shared. If a handler drifts from the shared types, this fails.
  */
 import {
+  ContributionListSchema,
+  ContributionSchema,
+  ContributorStatusSchema,
+  DestinationPreviewSchema,
+  MaintenanceReportSchema,
+  ModerationLogSchema,
+  ModerationQueueSchema,
+  OperatorFlagListSchema,
+  OperatorFlagReceiptSchema,
+  PhotoPolicySchema,
+  PublicContributionListSchema,
   ApiErrorSchema,
   CamerasResponseSchema,
   CameraCorridorResponseSchema,
@@ -97,6 +108,34 @@ const cases: Array<[string, (a: Awaited<ReturnType<typeof setup>>) => Promise<un
     return (await app.inject({ method: 'POST', url: '/route', headers: auth(), payload: { origin, destination_coords: destination, truck_profile_id: draft.id, departure_time: DEPARTURE } })).json();
   }, ApiErrorSchema],
   ['VERSION_CONFLICT error', ({ app, profile }) => app.inject({ method: 'PATCH', url: `/profiles/${profile.id}`, headers: auth(), payload: { expected_version: 9, name: 'x' } }).then((r) => r.json()), ApiErrorSchema],
+  ['GET /facilities/:id/preview (Phase 9/10)', ({ app }) => app.inject({ url: `/facilities/${facility.id}/preview` }).then((r) => r.json()), DestinationPreviewSchema],
+  ['GET /contributor/me (Phase 10)', ({ app }) => app.inject({ url: '/contributor/me', headers: auth() }).then((r) => r.json()), ContributorStatusSchema],
+  ['GET /contributions/photo-policy (Phase 10)', ({ app }) => app.inject({ url: `/contributions/photo-policy?facility_id=${facility.id}&lng=-74.1&lat=40.7` }).then((r) => r.json()), PhotoPolicySchema],
+  [
+    'POST /contributions/notes (Phase 10)',
+    ({ app }) => app.inject({ method: 'POST', url: '/contributions/notes', headers: auth(), payload: { facility_id: facility.id, free_text: 'Lane 2 for empties', vehicle_state: 'PARKED' } }).then((r) => r.json()),
+    ContributionSchema,
+  ],
+  [
+    'POST /facilities/:id/conditions (Phase 10)',
+    ({ app }) => app.inject({ method: 'POST', url: `/facilities/${facility.id}/conditions`, headers: auth(), payload: { kind: 'CONSTRUCTION', vehicle_state: 'PARKED' } }).then((r) => r.json()),
+    ContributionSchema,
+  ],
+  ['NOT_PARKED error (Phase 10)', ({ app }) => app.inject({ method: 'POST', url: `/facilities/${facility.id}/conditions`, headers: auth(), payload: { kind: 'CONSTRUCTION' } }).then((r) => r.json()), ApiErrorSchema],
+  ['GET /contributions/mine (Phase 10)', ({ app }) => app.inject({ url: '/contributions/mine', headers: auth() }).then((r) => r.json()), ContributionListSchema],
+  ['GET /facilities/:id/contributions/open (Phase 10)', ({ app }) => app.inject({ url: `/facilities/${facility.id}/contributions/open`, headers: auth() }).then((r) => r.json()), PublicContributionListSchema],
+  [
+    'POST /facilities/:id/operator-flags (Phase 10)',
+    ({ app }) =>
+      app
+        .inject({ method: 'POST', url: `/facilities/${facility.id}/operator-flags`, payload: { organization: 'Fixture Terminal Ops', contact: 'ops@example.com', contribution_id: null, reason: 'INACCURATE', details: 'The gate hours shown are out of date.' } })
+        .then((r) => r.json()),
+    OperatorFlagReceiptSchema,
+  ],
+  ['GET /moderation/queue (Phase 10)', ({ app }) => app.inject({ url: '/moderation/queue' }).then((r) => r.json()), ModerationQueueSchema],
+  ['GET /moderation/operator-flags (Phase 10)', ({ app }) => app.inject({ url: '/moderation/operator-flags' }).then((r) => r.json()), OperatorFlagListSchema],
+  ['GET /moderation/log (Phase 10)', ({ app }) => app.inject({ url: '/moderation/log' }).then((r) => r.json()), ModerationLogSchema],
+  ['POST /moderation/maintenance (Phase 10)', ({ app }) => app.inject({ method: 'POST', url: '/moderation/maintenance' }).then((r) => r.json()), MaintenanceReportSchema],
   ['NOT_IMPLEMENTED error (live provider shell)', () => {
     const { app } = testApp({ config: { auth: { mode: 'token' } } });
     return app.inject({ url: '/profiles', headers: auth() }).then((r) => r.json());

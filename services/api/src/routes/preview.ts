@@ -6,7 +6,6 @@ import {
   type AerialView,
   type DestinationPreview,
   type DestinationResolveResponse,
-  type DriverPhotos,
   type Facility,
   type FacilityCondition,
   type FacilityConditions,
@@ -44,10 +43,14 @@ export function registerPreviewRoutes(app: FastifyInstance, ctx: AppContext): vo
     };
   });
 
-  function conditionsFor(facility: Facility, latest: Awaited<ReturnType<typeof repo.latestWaitTimes>>): FacilityConditions {
+  /**
+   * Wait observations (within preview.conditionsMaxAgeSeconds), live driver condition reports (each
+   * expires on its own) and open entrance disputes — each with its age and validation state.
+   */
+  async function conditionsFor(facility: Facility, latest: Awaited<ReturnType<typeof repo.latestWaitTimes>>): Promise<FacilityConditions> {
     const maxAge = config.preview.conditionsMaxAgeSeconds;
     const now = ctx.now().getTime();
-    const reports: FacilityCondition[] = latest
+    const waits: FacilityCondition[] = latest
       .filter((w) => w.facility_id === facility.id)
       .map((w) => ({ w, age: Math.max(0, Math.round((now - Date.parse(w.observed_at)) / 1000)) }))
       .filter(({ age }) => age <= maxAge)
@@ -59,7 +62,19 @@ export function registerPreviewRoutes(app: FastifyInstance, ctx: AppContext): vo
         age_s: age,
         validation: w.source === 'TERMINAL_FEED' ? ('CONFIRMED' as const) : ('UNVALIDATED' as const),
         source: WAIT_SOURCE_LABEL[w.source],
+        expires_at: null,
       }));
+    const disputes: FacilityCondition[] = ctx.contributions.entranceDisputes(facility).map((d) => ({
+      id: `dispute:${d.entrance_id}`,
+      kind: 'ENTRANCE_CHANGE',
+      summary: d.message,
+      reported_at: d.reported_at,
+      age_s: Math.max(0, Math.round((now - Date.parse(d.reported_at)) / 1000)),
+      validation: 'DISPUTED',
+      source: 'Driver report',
+      expires_at: null,
+    }));
+    const reports = [...disputes, ...(await ctx.contributions.facilityConditions(facility.id)), ...waits];
     return reports.length > 0
       ? { status: 'OK', reports, max_age_s: maxAge, message: null }
       : { status: 'NO_DATA', reports: [], max_age_s: maxAge, message: NO_DATA_WONT_GUESS };
@@ -86,16 +101,15 @@ export function registerPreviewRoutes(app: FastifyInstance, ctx: AppContext): vo
       message: style_url ? null : focus ? 'No licensed satellite layer is configured for this map.' : 'No location on file for an aerial view.',
     };
 
-    // Phase 10 (driver contributions) fills this; until then the section says so plainly.
-    const driver_photos: DriverPhotos = { status: 'NONE_YET', photos: [], message: 'No verified driver photos yet.' };
-
     const preview: DestinationPreview = {
       facility,
       target,
+      entrance_disputes: ctx.contributions.entranceDisputes(facility),
       street_level,
       aerial,
-      driver_photos,
-      conditions: conditionsFor(facility, await repo.latestWaitTimes([facility.id])),
+      // Phase 10: verified driver photos (blurred, metadata-free), each with capture + last-confirmed dates.
+      driver_photos: await ctx.contributions.facilityPhotos(facility.id),
+      conditions: await conditionsFor(facility, await repo.latestWaitTimes([facility.id])),
       generated_at: ctx.now().toISOString(),
     };
     return DestinationPreviewSchema.parse(preview);

@@ -30,6 +30,9 @@ function limitGroup(url: string): keyof AppContext['config']['rateLimits']['perD
       return 'facilities';
     case 'hazard-reports':
     case 'review':
+    case 'contributions':
+    case 'contributor':
+    case 'moderation':
       return 'default';
     default:
       return 'default';

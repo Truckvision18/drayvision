@@ -205,6 +205,72 @@ export const configSchema = z.object({
       proxyApprovalRef: z.string().min(1).nullable(),
     }),
   }),
+  /**
+   * Driver-contributed facility intelligence (Phase 10). Contributions are made only while parked;
+   * nothing is public on upload.
+   */
+  contributions: z
+    .object({
+      /** Independent confirmations (distinct ESTABLISHED accounts, never the contributor) that verify an entrance pin. */
+      confirmationsToVerify: positiveInt,
+      /** A DRIVER_VERIFIED entrance nobody has confirmed for this long decays to UNVERIFIED. */
+      decayAfterDays: positiveInt,
+      /** Condition reports (entrance blocked / construction / unusual wait) expire after this long. */
+      conditionTtlSeconds: positiveInt,
+      /** Same-kind condition reports from this many distinct accounts (within the TTL) show as CONFIRMED. */
+      conditionCorroborations: positiveInt,
+      /** The same account may confirm the same entrance again after this many days (refreshes last-confirmed). */
+      revalidateAfterDays: positiveInt,
+      /** Per account per UTC day. NEW accounts get the lower photo allowance. */
+      perAccountPerDay: z.object({
+        photos: positiveInt,
+        newAccountPhotos: positiveInt,
+        notes: positiveInt,
+        conditions: positiveInt,
+        validations: positiveInt,
+      }),
+      /** Operator flags accepted per facility per UTC day (bounds spam on an unauthenticated form). */
+      operatorFlagsPerFacilityPerDay: positiveInt,
+      photo: z.object({
+        /** Largest decoded upload (bytes). */
+        maxUploadBytes: positiveInt,
+        /** Decompression-bomb guard: refuse images with more pixels than this. */
+        maxPixels: positiveInt,
+        /** Public copy: longest side (px) and JPEG quality. */
+        maxDimensionPx: positiveInt,
+        jpegQuality: z.number().int().min(40).max(95),
+        /** Extra margin around each detected face / plate before blurring (fraction of the box). */
+        redactionPadding: z.number().min(0).max(1),
+        /** Blur strength for redacted regions (sharp Gaussian sigma), after pixelation. */
+        redactionBlurSigma: z.number().min(5).max(200),
+        /** An EXIF location farther than this from the pin (or the facility) is flagged for moderators. */
+        exifMaxDistanceM: z.number().positive(),
+        /** A capture time older than this is flagged (the date is always shown). */
+        oldCaptureDays: positiveInt,
+      }),
+      /**
+       * Face / licence-plate detector. 'none' refuses photo uploads (fail closed): the default until a
+       * detector is chosen and its accuracy checked. 'fixture' is for tests (regions injected).
+       */
+      redaction: z.object({ detector: z.enum(['none', 'fixture']) }),
+      /**
+       * The unblurred original is deleted right after processing. Keep it only for a documented
+       * moderation need: retain=true requires `reason`, and originals are deleted after maxDays.
+       */
+      originals: z.object({ retain: z.boolean(), reason: z.string().min(10).nullable(), maxDays: positiveInt }),
+      /** Where processed public copies (and any retained originals) are stored. Relative to the repo root unless absolute. */
+      storage: z.object({ backend: z.enum(['memory', 'file']), dir: z.string().min(1) }),
+      /** No-photo zone files (repo-relative). Each entry names its source. */
+      noPhotoZoneFiles: z.array(z.string().min(1)),
+      /** Moderation backlog SLA: items waiting longer are overdue (Phase 13 alerts on them). */
+      moderationSlaHours: positiveInt,
+      /** Worker interval for entrance decay and original purges. */
+      maintenanceIntervalSeconds: positiveInt,
+    })
+    .refine((c) => !c.originals.retain || c.originals.reason !== null, {
+      path: ['originals', 'reason'],
+      message: 'keeping unblurred originals needs a documented moderation reason',
+    }),
   /** Know Before You Go (Phase 9). */
   preview: z.object({
     /** Aerial view zoom around the navigation target. */

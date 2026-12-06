@@ -208,7 +208,8 @@ export const rightsRegistry: readonly RightsEntry[] = [
     mayStoreDerived: true,
     attribution: null,
     termsUrl: null,
-    notes: 'Requires a contributor licence in our ToS before collection starts (Phase 10). Photos must be screened for faces/plates.',
+    notes:
+      'Requires a contributor licence in our Terms before collection starts: until then pilot/prod refuse collection and display (451). Phase 10 built the safeguards: faces and plates are blurred before anything is public (uploads refused until a detector is chosen), all photo metadata is stripped, unblurred originals are deleted unless a documented moderation need keeps them to a deletion date, and nothing is public until a moderator or independent drivers verify it.',
   },
 ];
 

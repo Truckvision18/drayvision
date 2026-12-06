@@ -1,4 +1,19 @@
 import {
+  ConditionReportCreateSchema,
+  ContributionSchema,
+  NoteContributionCreateSchema,
+  PhotoContributionCreateSchema,
+  ValidationCreateSchema,
+  type ConditionReportCreate,
+  type Contribution,
+  type ContributorStatus,
+  type EntranceValidationResult,
+  type LngLat,
+  type NoteContributionCreate,
+  type PhotoContributionCreate,
+  type PhotoPolicy,
+  type PublicContribution,
+  type ValidationCreate,
   MAPTILER_ATTRIBUTION,
   OSM_ATTRIBUTION,
   isCompleteProfile,
@@ -86,7 +101,113 @@ export function fakeApi(initial: TruckProfile[] = []) {
   const reports: HazardReport[] = [];
   const overlays = overlayFixtures();
 
+  // Phase 10: contributions, with the server's create rules (shared schemas: vehicle_state PARKED,
+  // label / pin rules). A NEW contributor's work goes to moderation; an ESTABLISHED driver's
+  // entrance pin opens for confirmations.
+  let contributor: ContributorStatus = {
+    contributor: { account_id: 'acct-1', state: 'NEW', changed_by: null, changed_at: null, reason: null },
+    contributions_enabled: true,
+    photos_enabled: true,
+  };
+  let policy: PhotoPolicy = { allowed: true, zone: null, message: 'Photos are welcome here from public roads.' };
+  let open: { contributions: PublicContribution[]; message: string | null } = { contributions: [], message: 'Nothing to confirm here right now.' };
+  const contributions: Contribution[] = [];
+  const contribution = (over: Partial<Contribution> & Pick<Contribution, 'kind' | 'status' | 'facility_id'>): Contribution => {
+    const at = ts();
+    return ContributionSchema.parse({
+      id: `c-${contributions.length + 1}`,
+      account_id: 'acct-1',
+      captured_at: at,
+      last_confirmed_at: null,
+      verified_via: null,
+      photo: null,
+      note: null,
+      condition: null,
+      confirmations: 0,
+      disputes: 0,
+      dispute_reason: null,
+      moderation: [],
+      feedback: null,
+      round_started_at: at,
+      created_at: at,
+      updated_at: at,
+      ...over,
+    });
+  };
+  const contributorStatus = jest.fn(async () => contributor);
+  const photoPolicy = jest.fn(async (_facilityId: string, _at: LngLat | null): Promise<PhotoPolicy> => policy);
+  const submitPhoto = jest.fn(async (input: PhotoContributionCreate): Promise<Contribution> => {
+    const p = PhotoContributionCreateSchema.parse(input);
+    if (!policy.allowed) throw new ApiError(403, { error: 'PHOTO_PROHIBITED_LOCATION', message: policy.message });
+    const established = contributor.contributor.state === 'ESTABLISHED';
+    const id = `c-${contributions.length + 1}`;
+    const c = contribution({
+      id,
+      kind: 'PHOTO',
+      status: established && p.labels.includes('TRUCK_ENTRANCE') && p.pin && !p.labels.includes('ENTRANCE_MOVED_CLOSED') ? 'OPEN_FOR_VALIDATION' : 'PENDING_MODERATION',
+      facility_id: p.facility_id,
+      ...(p.captured_at ? { captured_at: p.captured_at } : {}),
+      photo: {
+        labels: p.labels,
+        pin: p.pin,
+        entrance_street: p.entrance_street,
+        reported_entrance_id: p.entrance_id,
+        note: p.note,
+        image_path: `/contributions/${id}/photo`,
+        width: 1600,
+        height: 1200,
+        checks: { captured_at_source: p.captured_at ? 'DEVICE' : 'UPLOAD_TIME', exif_gps_present: false, exif_distance_m: null, flags: [] },
+        redaction: { detector: 'fixture', faces: 0, plates: 0, processed_at: ts() },
+        original: { retained: false, delete_by: null, deleted_at: null },
+        entrance_id: null,
+      },
+    });
+    contributions.unshift(c);
+    return c;
+  });
+  const submitNote = jest.fn(async (input: NoteContributionCreate): Promise<Contribution> => {
+    const n = NoteContributionCreateSchema.parse(input);
+    const c = contribution({ kind: 'NOTE', status: 'PENDING_MODERATION', facility_id: n.facility_id, note: { hours_observed: n.hours_observed, check_in_procedure: n.check_in_procedure, staging_wait: n.staging_wait, free_text: n.free_text } });
+    contributions.unshift(c);
+    return c;
+  });
+  const reportCondition = jest.fn(async (facilityId: string, input: ConditionReportCreate): Promise<Contribution> => {
+    const r = ConditionReportCreateSchema.parse(input);
+    const c = contribution({ kind: 'CONDITION', status: 'LIVE', facility_id: facilityId, condition: { kind: r.kind, wait_minutes: r.wait_minutes, note: r.note, expires_at: '2026-11-09T12:00:00.000Z' } });
+    contributions.unshift(c);
+    return c;
+  });
+  const requireEstablished = () => {
+    if (contributor.contributor.state !== 'ESTABLISHED') throw new ApiError(403, { error: 'CONTRIBUTOR_NOT_ESTABLISHED', message: 'You can confirm entrances once a moderator has approved one of your contributions.' });
+  };
+  const validateContribution = jest.fn(async (id: string, input: ValidationCreate): Promise<PublicContribution> => {
+    const v = ValidationCreateSchema.parse(input);
+    requireEstablished();
+    const c = open.contributions.find((x) => x.id === id);
+    if (!c) throw new ApiError(404, { error: 'NOT_FOUND', message: `Contribution ${id} not found` });
+    return v.verdict === 'ENTRANCE_CORRECT' ? { ...c, confirmations: c.confirmations + 1 } : { ...c, status: 'PENDING_MODERATION' };
+  });
+  const validateEntrance = jest.fn(async (facilityId: string, entranceId: string, input: ValidationCreate): Promise<EntranceValidationResult> => {
+    const v = ValidationCreateSchema.parse(input);
+    requireEstablished();
+    return {
+      validation: { id: 'v-1', account_id: 'acct-1', target: { kind: 'ENTRANCE', facility_id: facilityId, entrance_id: entranceId }, verdict: v.verdict, note: v.note, created_at: ts() },
+      entrance: { id: entranceId, street: 'Corbin St', under_review: v.verdict === 'ENTRANCE_WRONG' },
+    };
+  });
+  const contributionPhotoSource = jest.fn((path: string) => ({ uri: `http://api.test${path}`, headers: { 'x-device-id': 'dev-x' } }));
+
   const api: DrayVisionApi & { setDeviceId: jest.Mock; baseUrl: string; styleUrl: string } = {
+    contributorStatus,
+    photoPolicy,
+    submitPhoto,
+    submitNote,
+    reportCondition,
+    myContributions: jest.fn(async () => [...contributions]),
+    openForValidation: jest.fn(async () => open),
+    validateContribution,
+    validateEntrance,
+    contributionPhotoSource,
     baseUrl: 'http://api.test',
     styleUrl: 'http://api.test/tiles/style.json',
     setDeviceId: jest.fn(),
@@ -178,6 +299,32 @@ export function fakeApi(initial: TruckProfile[] = []) {
     resolveDestination,
     facilityPreview,
     previewImageSource,
+    /** Phase 10 controls. */
+    contrib: {
+      submitPhoto,
+      submitNote,
+      reportCondition,
+      photoPolicy,
+      validateContribution,
+      validateEntrance,
+      contributionPhotoSource,
+      setContributor: (state: ContributorStatus['contributor']['state'], over: Partial<Omit<ContributorStatus, 'contributor'>> = {}) => {
+        contributor = { ...contributor, ...over, contributor: { ...contributor.contributor, state } };
+      },
+      setPolicy: (p: PhotoPolicy) => {
+        policy = p;
+      },
+      setOpen: (o: typeof open) => {
+        open = o;
+      },
+      /** A contribution already on the server (e.g. one a moderator turned down). */
+      seed: (over: Partial<Contribution> & Pick<Contribution, 'kind' | 'status' | 'facility_id'>) => {
+        const c = contribution(over);
+        contributions.unshift(c);
+        return c;
+      },
+      all: () => contributions,
+    },
     /** Phase 9: replace or add a facility preview the fake server returns. */
     setPreview: (p: DestinationPreview) => {
       previews[p.facility.id] = p;
@@ -281,7 +428,7 @@ export function overlayFixtures(): { restrictions: Hazard[]; traffic: TrafficIte
         kind: 'PORT_TERMINAL',
         street_address: '1 Fixture Way',
         truck_entrances: [
-          { id: 'g1', coords: { lng: -74.15, lat: 40.68 }, street: 'Corbin St', is_primary: true, verified_by: 'ops', verified_at: '2026-01-01T00:00:00.000Z', source: 'OFFICIAL', notes: null },
+          { id: 'g1', coords: { lng: -74.15, lat: 40.68 }, street: 'Corbin St', is_primary: true, verified_by: 'ops', verified_at: '2026-01-01T00:00:00.000Z', source: 'OFFICIAL', notes: null, last_confirmed_at: null, review: null, contribution_id: null, decayed_at: null },
         ],
         address_location: null,
         receiving_office: null,

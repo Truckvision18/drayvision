@@ -101,7 +101,7 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Data: wait-time reports; entrance notes; photos
 - Terms: not yet located
 - Verified: not verified
-- Notes: Requires a contributor licence in our ToS before collection starts (Phase 10). Photos must be screened for faces/plates.
+- Notes: Requires a contributor licence in our Terms before collection starts: until then pilot/prod refuse collection and display (451). Phase 10 built the safeguards: faces and plates are blurred before anything is public (uploads refused until a detector is chosen), all photo metadata is stripped, unblurred originals are deleted unless a documented moderation need keeps them to a deletion date, and nothing is public until a moderator or independent drivers verify it.
 
 ## Traffic cameras (Phase 8)
 

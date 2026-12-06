@@ -11,6 +11,7 @@ import { registerTrafficRoutes } from './traffic.js';
 import { registerCameraRoutes } from './cameras.js';
 import { registerTileRoutes } from './tiles.js';
 import { registerPreviewRoutes } from './preview.js';
+import { registerContributionRoutes } from './contributions.js';
 import { parseBBox } from './schemas.js';
 
 /** Register every HTTP route. Each group is small on purpose — later phases grow them. */
@@ -81,4 +82,5 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   registerTrafficRoutes(app, ctx);
   registerCameraRoutes(app, ctx);
   registerPreviewRoutes(app, ctx);
+  registerContributionRoutes(app, ctx);
 }

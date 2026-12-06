@@ -14,6 +14,9 @@ services/routing/data-version.json
 *.pbf
 data/raw/
 
+# Runtime state (Phase 10 contribution photos in dev)
+var/
+
 # Node / build
 node_modules/
 dist/

@@ -1,4 +1,21 @@
 import {
+  ContributionListSchema,
+  ContributionSchema,
+  ContributorStatusSchema,
+  EntranceValidationResultSchema,
+  PhotoPolicySchema,
+  PublicContributionListSchema,
+  PublicContributionSchema,
+  type ConditionReportCreate,
+  type Contribution,
+  type ContributorStatus,
+  type EntranceValidationResult,
+  type LngLat,
+  type NoteContributionCreate,
+  type PhotoContributionCreate,
+  type PhotoPolicy,
+  type PublicContribution,
+  type ValidationCreate,
   CameraCorridorResponseSchema,
   CameraStillSchema,
   CamerasResponseSchema,
@@ -127,7 +144,27 @@ export interface PreviewApi {
   previewImageSource(imagePath: string, opts?: { noStore?: boolean }): { uri: string; headers: Record<string, string>; cache?: 'reload' };
 }
 
-export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi & CamerasApi & PreviewApi;
+/**
+ * Driver contributions (Phase 10): photos, notes, condition reports and confirmations — sent
+ * from a PARKED truck only. Photos go to our API, which blurs faces and plates and strips all
+ * metadata before anyone else can see them; contribution photos come back only through our API.
+ */
+export interface ContributionsApi {
+  contributorStatus(): Promise<ContributorStatus>;
+  /** May a photo be taken here? Asked BEFORE the camera opens (no-photo zones). */
+  photoPolicy(facilityId: string, at: LngLat | null): Promise<PhotoPolicy>;
+  submitPhoto(input: PhotoContributionCreate): Promise<Contribution>;
+  submitNote(input: NoteContributionCreate): Promise<Contribution>;
+  reportCondition(facilityId: string, input: ConditionReportCreate): Promise<Contribution>;
+  myContributions(): Promise<Contribution[]>;
+  openForValidation(facilityId: string): Promise<{ contributions: PublicContribution[]; message: string | null }>;
+  validateContribution(id: string, input: ValidationCreate): Promise<PublicContribution>;
+  validateEntrance(facilityId: string, entranceId: string, input: ValidationCreate): Promise<EntranceValidationResult>;
+  /** Image source for a contribution photo path from our API (status-checked server-side). */
+  contributionPhotoSource(imagePath: string): { uri: string; headers: Record<string, string> };
+}
+
+export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi & CamerasApi & PreviewApi & ContributionsApi;
 
 export class ApiClient implements DrayVisionApi {
   constructor(
@@ -155,9 +192,14 @@ export class ApiClient implements DrayVisionApi {
     return { 'x-device-id': this.deviceId, ...(this.accountId ? { 'x-account-id': this.accountId } : {}) };
   }
 
-  private async request<S extends z.ZodTypeAny | null>(schema: S, path: string, init: RequestInit = {}): Promise<S extends z.ZodTypeAny ? z.output<S> : void> {
+  private async request<S extends z.ZodTypeAny | null>(
+    schema: S,
+    path: string,
+    init: RequestInit = {},
+    timeoutMs: number = config.api.timeoutMs,
+  ): Promise<S extends z.ZodTypeAny ? z.output<S> : void> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), config.api.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
         ...init,
@@ -274,6 +316,53 @@ export class ApiClient implements DrayVisionApi {
   previewImageSource(imagePath: string, opts: { noStore?: boolean } = {}): { uri: string; headers: Record<string, string>; cache?: 'reload' } {
     if (!imagePath.startsWith('/imagery/street/')) throw new Error('preview images come only from our API');
     return { uri: `${this.baseUrl}${imagePath}`, headers: this.identityHeaders(), ...(opts.noStore ? { cache: 'reload' as const } : {}) };
+  }
+
+  // ---- contributions (Phase 10) ------------------------------------------------------------
+  contributorStatus(): Promise<ContributorStatus> {
+    return this.request(ContributorStatusSchema, '/contributor/me');
+  }
+
+  photoPolicy(facilityId: string, at: LngLat | null): Promise<PhotoPolicy> {
+    const where = at ? `&lng=${at.lng.toFixed(6)}&lat=${at.lat.toFixed(6)}` : '';
+    return this.request(PhotoPolicySchema, `/contributions/photo-policy?facility_id=${encodeURIComponent(facilityId)}${where}`);
+  }
+
+  /** A photo is a large body and the server blurs it before replying: allow longer than other calls. */
+  submitPhoto(input: PhotoContributionCreate): Promise<Contribution> {
+    return this.request(ContributionSchema, '/contributions/photos', { method: 'POST', body: JSON.stringify(input) }, config.api.timeoutMs * 4);
+  }
+
+  submitNote(input: NoteContributionCreate): Promise<Contribution> {
+    return this.request(ContributionSchema, '/contributions/notes', { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  reportCondition(facilityId: string, input: ConditionReportCreate): Promise<Contribution> {
+    return this.request(ContributionSchema, `/facilities/${encodeURIComponent(facilityId)}/conditions`, { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  async myContributions(): Promise<Contribution[]> {
+    return (await this.request(ContributionListSchema, '/contributions/mine')).contributions;
+  }
+
+  openForValidation(facilityId: string): Promise<{ contributions: PublicContribution[]; message: string | null }> {
+    return this.request(PublicContributionListSchema, `/facilities/${encodeURIComponent(facilityId)}/contributions/open`);
+  }
+
+  validateContribution(id: string, input: ValidationCreate): Promise<PublicContribution> {
+    return this.request(PublicContributionSchema, `/contributions/${encodeURIComponent(id)}/validations`, { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  validateEntrance(facilityId: string, entranceId: string, input: ValidationCreate): Promise<EntranceValidationResult> {
+    return this.request(EntranceValidationResultSchema, `/facilities/${encodeURIComponent(facilityId)}/entrances/${encodeURIComponent(entranceId)}/validations`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  contributionPhotoSource(imagePath: string): { uri: string; headers: Record<string, string> } {
+    if (!/^\/contributions\/[A-Za-z0-9_.-]+\/photo$/.test(imagePath)) throw new Error('contribution photos come only from our API');
+    return { uri: `${this.baseUrl}${imagePath}`, headers: this.identityHeaders() };
   }
 
   async sponsored(b: BBox): Promise<SponsoredListing[]> {

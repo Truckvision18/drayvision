@@ -6,8 +6,30 @@ export const EntranceSourceSchema = z.enum(['OFFICIAL', 'DRIVER_VERIFIED', 'UNVE
 export type EntranceSource = z.infer<typeof EntranceSourceSchema>;
 
 /**
+ * Why an entrance is under review (Phase 10). A single "entrance moved / closed" report, or a
+ * driver saying the entrance is wrong, flags it at once. Until a reviewer decides, the entrance is
+ * NOT a navigation target and Know Before You Go shows the dispute.
+ */
+export const EntranceReviewReasonSchema = z.enum(['REPORTED_MOVED_OR_CLOSED', 'REPORTED_WRONG']);
+export type EntranceReviewReason = z.infer<typeof EntranceReviewReasonSchema>;
+
+export const EntranceReviewSchema = z.object({
+  state: z.literal('NEEDS_REVIEW'),
+  reason: EntranceReviewReasonSchema,
+  reported_at: IsoDateTimeSchema,
+  /** The report (an ENTRANCE_MOVED_CLOSED photo contribution) or validation that raised it. */
+  raised_by: z.object({ kind: z.enum(['CONTRIBUTION', 'VALIDATION']), id: IdSchema }),
+});
+export type EntranceReview = z.infer<typeof EntranceReviewSchema>;
+
+/**
  * Where trucks actually enter — often not the street address. Navigation to a facility targets
  * its VERIFIED truck entrance (Phase 9); see `navigationTarget`.
+ *
+ * Driver entrances (Phase 10): UNVERIFIED → DRIVER_VERIFIED (2 independent confirmations or 1
+ * moderator approval) → NEEDS_REVIEW (a moved/closed report or "entrance wrong"; `review` set)
+ * → back to DRIVER_VERIFIED (reviewer upholds it) or retired. A DRIVER_VERIFIED entrance nobody
+ * has confirmed for contributions.decayAfterDays decays to UNVERIFIED (`decayed_at`).
  */
 export const TruckEntranceSchema = z
   .object({
@@ -20,6 +42,14 @@ export const TruckEntranceSchema = z
     source: EntranceSourceSchema,
     /** Free text: hours, gate number, "enter from Corbin St only", ... */
     notes: z.string().nullable().default(null),
+    /** Last time a driver or moderator confirmed it is still right (null = only at verification). */
+    last_confirmed_at: IsoDateTimeSchema.nullable().default(null),
+    /** Open dispute; while set the entrance is not verified for navigation. */
+    review: EntranceReviewSchema.nullable().default(null),
+    /** The driver contribution it came from (null for directory / official entrances). */
+    contribution_id: IdSchema.nullable().default(null),
+    /** When a DRIVER_VERIFIED entrance decayed to UNVERIFIED for want of confirmation. */
+    decayed_at: IsoDateTimeSchema.nullable().default(null),
   })
   .refine((e) => e.source === 'UNVERIFIED' || (e.verified_by !== null && e.verified_at !== null), {
     message: 'OFFICIAL / DRIVER_VERIFIED entrances need verified_by and verified_at',
@@ -84,9 +114,17 @@ export function primaryEntrance(f: Facility): TruckEntrance | null {
   return f.truck_entrances.find((e) => e.is_primary) ?? null;
 }
 
-/** Verified = an official source or a driver verification, with who and when on record. */
+/**
+ * Verified = an official source or a driver verification, with who and when on record, and no open
+ * dispute. An entrance under review (`review` set) is not a navigation target until a reviewer decides.
+ */
 export function isVerifiedEntrance(e: TruckEntrance): boolean {
-  return e.source !== 'UNVERIFIED' && e.verified_by !== null && e.verified_at !== null;
+  return e.source !== 'UNVERIFIED' && e.verified_by !== null && e.verified_at !== null && e.review === null;
+}
+
+/** The date the entrance was last known good: the latest confirmation, else its verification. */
+export function entranceLastConfirmed(e: TruckEntrance): string | null {
+  return e.last_confirmed_at ?? e.verified_at;
 }
 
 /** The verified entrance navigation targets: the primary when it is verified, else the first verified one. */

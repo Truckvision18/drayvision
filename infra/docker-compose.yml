@@ -58,6 +58,9 @@ services:
     volumes:
       - ../data:/app/data:ro
       - ../services/routing:/app/services/routing:ro
+      # Phase 10: blurred driver photos (+ any original kept for a documented moderation need,
+      # purged by the worker on its deletion date). Writable; never served without a status check.
+      - contributions:/app/var/contributions
     depends_on:
       db:
         condition: service_healthy
@@ -65,7 +68,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Phase 7: THE traffic worker. Every 511 / DOT feed call happens here — server-side, within each
+  # Phase 7: THE traffic worker (and, from Phase 10, contribution maintenance once per interval). Every 511 / DOT feed call happens here — server-side, within each
   # feed's published rate limit, into the shared cache; the API only reads that cache. In dev the
   # API may also poll in-process (traffic.pollInProcess); a lock in Redis lets only one of them poll.
   worker:
@@ -85,6 +88,7 @@ services:
     volumes:
       - ../data:/app/data:ro
       - ../services/routing:/app/services/routing:ro
+      - contributions:/app/var/contributions
     # No HTTP server: feed health is reported through the API's ops endpoint /traffic/feeds.
     healthcheck:
       disable: true
@@ -97,3 +101,4 @@ services:
 
 volumes:
   db-data:
+  contributions:

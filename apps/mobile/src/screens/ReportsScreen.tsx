@@ -4,6 +4,7 @@ import { feetToMetres, type HazardReport, type HazardReportCreate, type HazardRe
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
 import { Button, Chip } from '../components/ui';
+import { MyContributions } from '../contrib/MyContributions';
 import { useLocation } from '../location/LocationContext';
 import { useNav } from '../navigation/NavContext';
 import { activeRoute } from '../navigation/navState';
@@ -149,6 +150,8 @@ export function ReportsScreen() {
           {r.acknowledgement ? <Text style={styles.muted}>{r.acknowledgement}</Text> : null}
         </View>
       ))}
+
+      <MyContributions />
     </ScrollView>
   );
 }

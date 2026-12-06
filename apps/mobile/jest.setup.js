@@ -51,3 +51,9 @@ jest.mock('@react-native-async-storage/async-storage', () => {
 
 // Platform TTS: the library's own Jest mock (tests inject a fake Speaker where they care).
 jest.mock('@mhpdev/react-native-speech', () => require('@mhpdev/react-native-speech/jest'));
+
+// Phase 10: the system camera. Tests decide what each capture returns (default: a tiny photo).
+jest.mock('react-native-image-picker', () => ({
+  launchCamera: jest.fn(async () => ({ assets: [{ base64: '/9j/4AAQSkZJRgABAQ==', width: 1600, height: 1200, type: 'image/jpeg' }] })),
+  launchImageLibrary: jest.fn(async () => ({ didCancel: true })),
+}));

@@ -41,7 +41,7 @@ const unverified: Facility = {
   street_address: '200 Port St, Newark, NJ',
   address_location: { lng: -74.15, lat: 40.69 },
   truck_entrances: [
-    { id: 'fac-3-dock-road', coords: { lng: -74.151, lat: 40.6905 }, street: 'Dock Rd', is_primary: true, verified_by: null, verified_at: null, source: 'UNVERIFIED', notes: null },
+    { id: 'fac-3-dock-road', coords: { lng: -74.151, lat: 40.6905 }, street: 'Dock Rd', is_primary: true, verified_by: null, verified_at: null, source: 'UNVERIFIED', notes: null, last_confirmed_at: null, review: null, contribution_id: null, decayed_at: null },
   ],
   verification_state: 'UNVERIFIED',
 };

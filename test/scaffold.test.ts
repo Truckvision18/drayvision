@@ -146,7 +146,10 @@ describe('one parked-only gate for the whole app (Phase 8)', () => {
       ['map/MapLayersContext.tsx', /useParkedGate\('cameras'\)/],
       ['preview/StreetImages.tsx', /<ParkedOnly surface="previews">/],
       ['preview/AerialPreview.tsx', /<ParkedOnly surface="previews">/],
+      ['preview/DriverPhotos.tsx', /<ParkedOnly surface="previews">/],
       ['screens/ReportsScreen.tsx', /useParkedGate\('uploads'\)/],
+      ['contrib/AddWhatYouKnow.tsx', /<ParkedOnly surface="uploads">/],
+      ['contrib/MyContributions.tsx', /<ParkedOnly surface="uploads"/],
       ['map/MapLayersContext.tsx', /useParkedGate\('sponsored'\)/],
       ['screens/ProfileEditor.tsx', /surface="profile-edit"/],
       ['App.tsx', /useNavigationOnly\(\)/],
@@ -163,6 +166,20 @@ describe('one parked-only gate for the whole app (Phase 8)', () => {
       .filter((f) => /['"`]parked['"`]|MotionGateContext|isAllowed\(|useMotionState/.test(readFileSync(f, 'utf8')))
       .map(rel);
     expect(offenders).toEqual([]);
+  });
+
+  it('Phase 10: one module opens the camera (system camera, fresh capture, never the photo library), only from the parked-only panel', () => {
+    const importers = files.filter((f) => /from 'react-native-image-picker'/.test(readFileSync(f, 'utf8'))).map(rel);
+    expect(importers).toEqual(['contrib/camera.ts']);
+    const cam = read('apps/mobile/src/contrib/camera.ts');
+    expect(cam).not.toMatch(/launchImageLibrary/);
+    expect(cam).toMatch(/saveToPhotos: false/);
+    const callers = files.filter((f) => /\btakePhoto\(/.test(readFileSync(f, 'utf8'))).map(rel).filter((f) => f !== 'contrib/camera.ts');
+    expect(callers).toEqual(['contrib/AddWhatYouKnow.tsx']);
+    // The no-photo-zone check comes first: the photo policy is asked before takePhoto() in the same flow.
+    const panel = read('apps/mobile/src/contrib/AddWhatYouKnow.tsx');
+    expect(panel.indexOf('api.photoPolicy(')).toBeGreaterThan(-1);
+    expect(panel.indexOf('api.photoPolicy(')).toBeLessThan(panel.indexOf('takePhoto()'));
   });
 
   it('camera images reach the app only through our API: one still call, no image URLs from the camera source', () => {

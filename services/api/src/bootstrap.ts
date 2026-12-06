@@ -20,6 +20,11 @@ import { fromRoot } from './paths.js';
 import { createProviders } from './providers/index.js';
 import { createTileUpstream } from './tiles/service.js';
 import { MemoryMapUsage, PgMapUsage } from './tiles/usage.js';
+import { FileImageStore, MemoryImageStore } from './contributions/images.js';
+import { createDetector, PhotoPipeline } from './contributions/pipeline.js';
+import { ContributionService } from './contributions/service.js';
+import { MemoryContributionStore, PgContributionStore } from './contributions/store.js';
+import { NoPhotoZones } from './contributions/zones.js';
 
 export class MissingEnvError extends Error {
   constructor(readonly missing: string[], env: string) {
@@ -60,6 +65,15 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
   const meter = new Meter(config.budgets);
   const now = () => new Date();
   const traffic = new TrafficService(cache, config, now);
+  const contributions = new ContributionService({
+    config,
+    repo,
+    store: pool ? new PgContributionStore(pool) : new MemoryContributionStore(),
+    images: config.contributions.storage.backend === 'file' ? new FileImageStore(config.contributions.storage.dir) : new MemoryImageStore(),
+    pipeline: new PhotoPipeline(config.contributions.photo, createDetector(config.contributions.redaction.detector, config.environment)),
+    zones: NoPhotoZones.load(config.contributions.noPhotoZoneFiles),
+    now,
+  });
 
   return {
     config,
@@ -74,6 +88,7 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
     hazardReports: pool ? new PgHazardReports(pool) : new MemoryHazardReports(),
     traffic,
     cameras: new CameraService({ config, registry: cameraRegistry, cache, meter, traffic, fetchImage: nodeImageFetcher, now }),
+    contributions,
     env,
     data,
     build: { version: readVersion(), gitSha: env.GIT_SHA ?? 'dev' },

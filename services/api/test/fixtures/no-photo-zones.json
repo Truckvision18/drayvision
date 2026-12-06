@@ -1,0 +1,15 @@
+{
+  "version": "test-1",
+  "zones": [
+    {
+      "id": "zone-test-base",
+      "name": "Fixture Naval Station",
+      "reason": "Photography of this installation is prohibited (test fixture).",
+      "center": { "lng": -74.2, "lat": 40.6 },
+      "radius_m": 1500,
+      "source": "Test fixture",
+      "source_url": null,
+      "verified_at": "2026-12-01T00:00:00.000Z"
+    }
+  ]
+}

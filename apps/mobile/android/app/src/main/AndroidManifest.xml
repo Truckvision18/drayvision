@@ -4,6 +4,8 @@
     <!-- Turn-by-turn needs precise location while the app is in use. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Phase 10 photos use the system camera app through an intent (react-native-image-picker):
+         no CAMERA or storage permission. Declaring CAMERA would make that intent require it. -->
 
     <application
       android:name=".MainApplication"

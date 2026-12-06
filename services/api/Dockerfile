@@ -27,7 +27,8 @@ COPY --from=build /app/services/api/package.json services/api/
 COPY --from=build /app/services/api/dist services/api/dist
 COPY --from=build /app/services/api/migrations services/api/migrations
 # Data (restrictions/facilities manifests) and routing data-version are mounted at runtime.
-RUN mkdir -p data services/routing
+# var/contributions is a writable volume (Phase 10 photos); a new named volume takes this ownership.
+RUN mkdir -p data services/routing var/contributions && chown -R node:node var
 USER node
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --retries=10 \
