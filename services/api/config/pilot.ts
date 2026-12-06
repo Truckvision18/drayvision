@@ -8,7 +8,11 @@ import type { AppConfig, DeepPartial } from './types.js';
 export const pilot: DeepPartial<AppConfig> = {
   providers: {
     tolls: 'tollsmart',
-    imagery: 'google',
+    imagery: 'mapillary',
+    // Google Street View fallback stays OFF until Google confirms in writing that serving its images
+    // through our API is allowed (keys never ship on devices) — set imagery.google.proxyApprovalRef
+    // and GOOGLE_MAPS_API_KEY, then 'google'. See docs/RIGHTS.md (google-imagery).
+    imageryFallback: 'none',
   },
   requiredEnv: [
     'DATABASE_URL',
@@ -16,7 +20,7 @@ export const pilot: DeepPartial<AppConfig> = {
     'VALHALLA_URL',
     'TOLLSMART_API_KEY',
     'TOLLSMART_BASE_URL',
-    'GOOGLE_MAPS_API_KEY',
+    'MAPILLARY_ACCESS_TOKEN',
     'NY511_API_KEY',
   ],
   budgets: {

@@ -1,6 +1,5 @@
-import { LngLatSchema, type HealthResponse } from '@drayvision/shared';
+import type { HealthResponse } from '@drayvision/shared';
 import type { FastifyInstance } from 'fastify';
-import { meteredCall, stableKey } from '../cache/metered.js';
 import type { AppContext } from '../context.js';
 import { NotFoundError } from '../errors.js';
 import { requireOps } from '../auth.js';
@@ -11,12 +10,12 @@ import { registerSafetyRoutes } from './safety.js';
 import { registerTrafficRoutes } from './traffic.js';
 import { registerCameraRoutes } from './cameras.js';
 import { registerTileRoutes } from './tiles.js';
-import { BadRequestError, parseBBox, parseBody } from './schemas.js';
+import { registerPreviewRoutes } from './preview.js';
+import { parseBBox } from './schemas.js';
 
 /** Register every HTTP route. Each group is small on purpose — later phases grow them. */
 export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { config, providers, cache, meter, repo, data } = ctx;
-  const deps = { cache, meter, config };
 
   // ---- /health ---------------------------------------------------------------------------
   app.get('/health', async (): Promise<HealthResponse> => {
@@ -53,22 +52,6 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
     return meter.snapshot();
   });
 
-  // ---- /imagery (Know Before You Go previews) --------------------------------------------
-  app.get<{ Querystring: { lng?: string; lat?: string; heading?: string } }>('/imagery/preview', async (req, reply) => {
-    const loc = parseBody(LngLatSchema, { lng: Number(req.query.lng), lat: Number(req.query.lat) });
-    const heading = Number(req.query.heading ?? 0);
-    if (!Number.isFinite(heading)) throw new BadRequestError('heading must be a number');
-    const r = await meteredCall(
-      deps,
-      { provider: 'imagery', rightsId: providers.imagery.rightsId, key: stableKey({ loc, heading }) },
-      async () => {
-        const img = await providers.imagery.preview(loc, heading);
-        return { contentType: img.contentType, b64: img.body.toString('base64') };
-      },
-    );
-    return reply.type(r.value.contentType).send(Buffer.from(r.value.b64, 'base64'));
-  });
-
   // ---- /facilities -----------------------------------------------------------------------
   app.get<{ Querystring: { bbox?: string } }>('/facilities', async (req) => ({ facilities: await repo.facilities(parseBBox(req.query.bbox)) }));
   app.get<{ Params: { id: string } }>('/facilities/:id', async (req) => {
@@ -97,4 +80,5 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   registerSafetyRoutes(app, ctx);
   registerTrafficRoutes(app, ctx);
   registerCameraRoutes(app, ctx);
+  registerPreviewRoutes(app, ctx);
 }

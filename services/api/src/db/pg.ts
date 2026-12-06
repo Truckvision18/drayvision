@@ -19,7 +19,8 @@ export class PgRepository implements Repository {
     const where = bbox ? `WHERE EXISTS (SELECT 1 FROM truck_entrances x WHERE x.facility_id = f.id AND ${bboxClause('x.geom', 1)})` : '';
     const { rows } = await this.pool.query(
       `SELECT f.id, f.name, f.kind, f.street_address, f.verification_state, f.requires_twic,
-              f.receiving_office, f.staging_area, f.docks, f.notes,
+              f.receiving_office, f.staging_area, f.parking, f.docks, f.notes,
+              ST_X(f.geom::geometry) AS address_lng, ST_Y(f.geom::geometry) AS address_lat,
               COALESCE(json_agg(json_build_object(
                  'id', e.id, 'street', e.street, 'is_primary', e.is_primary, 'verified_by', e.verified_by,
                  'verified_at', e.verified_at, 'source', e.source, 'notes', e.notes,
@@ -35,12 +36,14 @@ export class PgRepository implements Repository {
         name: r.name,
         kind: r.kind,
         street_address: r.street_address,
+        address_location: r.address_lng === null || r.address_lat === null ? null : { lng: Number(r.address_lng), lat: Number(r.address_lat) },
         truck_entrances: (r.entrances as Array<Record<string, unknown>>).map((e) => ({
           ...e,
           verified_at: e.verified_at ? new Date(e.verified_at as string).toISOString() : null,
         })),
         receiving_office: r.receiving_office,
         staging_area: r.staging_area,
+        parking: r.parking,
         docks: r.docks,
         notes: r.notes,
         verification_state: r.verification_state,

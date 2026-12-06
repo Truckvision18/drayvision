@@ -28,11 +28,18 @@ export const SECRET_ENV_VARS = [
   'TOLLSMART_API_KEY',
   'TOLLSMART_BASE_URL',
   'GOOGLE_MAPS_API_KEY',
+  /** Mapillary client access token (server-side only; sent as `Authorization: OAuth …`). */
+  'MAPILLARY_ACCESS_TOKEN',
   'NY511_API_KEY',
 ] as const;
 export type SecretEnvVar = (typeof SECRET_ENV_VARS)[number];
 
-const meteredProviders = ['tolls', 'traffic', 'cameras', 'imagery', 'tiles', 'feeds511'] as const;
+/**
+ * Metered provider buckets. `imagery` = Google Street View Static images (the paid SKU);
+ * `imagery_metadata` = Street View metadata (free, unlimited); `mapillary` = Mapillary search +
+ * images (free; counted for rate limits and Phase 13 actuals).
+ */
+const meteredProviders = ['tolls', 'traffic', 'cameras', 'imagery', 'imagery_metadata', 'mapillary', 'tiles', 'feeds511'] as const;
 export type MeteredProvider = (typeof meteredProviders)[number];
 const perProvider = <T extends z.ZodTypeAny>(t: T) =>
   z.object(Object.fromEntries(meteredProviders.map((p) => [p, t])) as Record<MeteredProvider, T>);
@@ -52,7 +59,13 @@ export const configSchema = z.object({
     routing: z.enum(['mock', 'valhalla', 'graphhopper']),
     /** Toll provider registry id (providers/tolls/registry.ts): 'mock', 'tollsmart', or any registered adapter. */
     tolls: z.string().min(1),
-    imagery: z.enum(['mock', 'google']),
+    /** Street-level imagery (Phase 9): Mapillary is the default adapter. */
+    imagery: z.enum(['mock', 'mapillary']),
+    /**
+     * Used ONLY when the primary has no suitable image. 'google' = Street View Static; pilot/prod
+     * refuse it until imagery.google.proxyApprovalRef is set.
+     */
+    imageryFallback: z.enum(['none', 'mock', 'google']),
   }),
   /** Env vars that must be non-empty for this environment; checked at startup and by `make smoke`. */
   requiredEnv: z.array(z.enum(SECRET_ENV_VARS)),
@@ -167,6 +180,38 @@ export const configSchema = z.object({
    * serves nothing else. Embedded stills are fetched server-side — at most once per camera per
    * registered refresh interval, however many devices ask — and devices never reach a source.
    */
+  /** Destination preview imagery (Phase 9). */
+  imagery: z.object({
+    /** Street-level search radius around the navigation target (Mapillary's max is 50 m). */
+    searchRadiusM: z.number().positive().max(50),
+    /** Images taken farther than this from the target are labelled with their distance. */
+    nearM: z.number().positive(),
+    /** Images older than this are labelled as old (their capture date is always shown). */
+    oldAfterDays: positiveInt,
+    maxImages: positiveInt,
+    timeoutMs: positiveInt,
+    maxImageBytes: positiveInt,
+    mapillary: z.object({ baseUrl: z.string().url(), limit: z.number().int().min(1).max(50) }),
+    google: z.object({
+      baseUrl: z.string().url(),
+      /** Street View Static image size (max 640x640). */
+      size: z.string().regex(/^\d{2,3}x\d{2,3}$/),
+      fovDeg: z.number().min(10).max(120),
+      /**
+       * Google's written confirmation that we may serve Street View images through our API
+       * (keys never ship on devices; their terms forbid storing / rehosting). Pilot/prod refuse the
+       * Google fallback until this holds the reference.
+       */
+      proxyApprovalRef: z.string().min(1).nullable(),
+    }),
+  }),
+  /** Know Before You Go (Phase 9). */
+  preview: z.object({
+    /** Aerial view zoom around the navigation target. */
+    aerialZoom: z.number().min(10).max(20),
+    /** Reported facility conditions older than this are not shown. */
+    conditionsMaxAgeSeconds: positiveInt,
+  }),
   cameras: z.object({
     /** Registry files, merged (ids unique across files). Relative to the repo root. */
     registryFiles: z.array(z.string().min(1)).min(1),
@@ -228,6 +273,11 @@ export const configSchema = z.object({
     maptiler: z.object({
       baseUrl: z.string().url(),
       styleId: z.string().min(1),
+      /**
+       * Satellite style for the preview's aerial view (MapTiler "Satellite Hybrid", map id
+       * hybrid-v4 — linked from maptiler.com/maps, read 2026-12-06). Null = no aerial view.
+       */
+      aerialStyleId: z.string().min(1).nullable(),
       /**
        * MapTiler Cloud Terms §6: proxying needs MapTiler's written approval. Pilot/prod refuse to
        * start in proxy mode until this holds the approval reference (e.g. ticket / contract id).

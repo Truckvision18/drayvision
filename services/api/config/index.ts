@@ -51,6 +51,7 @@ export function loadConfig(
   // Tile source / delivery flags: flip per deployment without a code change or app release.
   if (processEnv.TILE_SOURCE) merged = deepMerge(merged, { tiles: { source: processEnv.TILE_SOURCE } });
   if (processEnv.TILE_DELIVERY) merged = deepMerge(merged, { tiles: { delivery: processEnv.TILE_DELIVERY } });
+  if (processEnv.GOOGLE_STREETVIEW_PROXY_APPROVAL_REF) merged = deepMerge(merged, { imagery: { google: { proxyApprovalRef: processEnv.GOOGLE_STREETVIEW_PROXY_APPROVAL_REF } } });
   if (processEnv.MAPTILER_PROXY_APPROVAL_REF) merged = deepMerge(merged, { tiles: { maptiler: { proxyApprovalRef: processEnv.MAPTILER_PROXY_APPROVAL_REF } } });
   const parsed = configSchema.safeParse(merged);
   if (!parsed.success) {

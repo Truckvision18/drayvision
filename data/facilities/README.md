@@ -2,8 +2,12 @@
 
 Seed records for port terminals, rail ramps, warehouses and their **truck entrances** (which are
 often not the street address). Format: `{ "records": Facility[] }` (`FacilitySchema` in
-`packages/shared`). Routing to a facility goes to its primary truck entrance; a facility with no
-entrance on file cannot be routed to at all (no street-address guess).
+`packages/shared`). Navigation to a facility targets its **verified** truck entrance (Phase 9,
+`navigationTarget()`). With no verified entrance it goes to `address_location` (the geocoded
+street-address point, recorded with its source) and tells the driver "Truck entrance not yet
+verified — navigating to address". With neither, the facility cannot be routed to at all.
+- `address_location` is optional; never copy it into an entrance, and never mark an entrance
+  verified without who + when.
 
 - Each truck entrance has its own `coords`, `street`, `is_primary` (exactly one per facility) and
   `source`: `OFFICIAL`, `DRIVER_VERIFIED` or `UNVERIFIED`. Verified entrances must record

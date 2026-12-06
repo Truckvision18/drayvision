@@ -1,6 +1,6 @@
 import type { AppConfig } from '../../config/index.js';
-import { GoogleImagery } from './live-stubs.js';
-import { mockImagery, mockRouting } from './mock.js';
+import { createImagery } from './imagery/index.js';
+import { mockRouting } from './mock.js';
 import { createTollProvider } from './tolls/registry.js';
 import type { Providers, RoutingProvider } from './types.js';
 import { ValhallaRouting } from './valhalla.js';
@@ -49,6 +49,6 @@ export function createProviders(
   return {
     routing: ROUTING_ENGINES[p.routing](config, env, opts),
     tolls: createTollProvider(p.tolls, env, config),
-    imagery: p.imagery === 'google' ? new GoogleImagery(env) : mockImagery,
+    imagery: createImagery(config, env),
   };
 }

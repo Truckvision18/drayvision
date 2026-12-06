@@ -10,7 +10,9 @@ describe('config', () => {
 
   it('test env mocks every provider and needs no keys', () => {
     const c = loadConfig('test', {}, {});
-    expect(Object.values(c.providers).every((p) => p === 'mock')).toBe(true);
+    const { imageryFallback, ...providers } = c.providers;
+    expect(Object.values(providers).every((p) => p === 'mock')).toBe(true);
+    expect(imageryFallback).toBe('none');
     expect(missingRequiredEnv(c, {})).toEqual([]);
   });
 

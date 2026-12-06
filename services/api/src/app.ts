@@ -17,6 +17,7 @@ function limitGroup(url: string): keyof AppContext['config']['rateLimits']['perD
       return seg;
     case 'ports':
     case 'sponsored':
+    case 'destinations':
       return 'facilities';
     case 'imagery':
       return 'cameras';

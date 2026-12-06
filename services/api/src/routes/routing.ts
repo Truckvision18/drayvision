@@ -3,7 +3,8 @@ import {
   EngineRouteSchema,
   IdSchema,
   SafetyResultSchema,
-  primaryEntrance,
+  navigationTarget,
+  type NavigationTarget,
   RouteRequestSchema,
   TollEstimateSchema,
   TollProviderInfoSchema,
@@ -64,15 +65,19 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
   const inflight = new Map<string, Promise<Computed>>();
   const tolls = new TollService(providers.tolls, deps, () => ctx.now());
 
-  async function resolveDestination(body: z.output<typeof RouteRequestSchema>): Promise<{ point: LngLat; facilityId: string | null }> {
-    if (body.destination_coords) return { point: body.destination_coords, facilityId: null };
+  async function resolveDestination(
+    body: z.output<typeof RouteRequestSchema>,
+  ): Promise<{ point: LngLat; facilityId: string | null; target: NavigationTarget | null }> {
+    if (body.destination_coords) return { point: body.destination_coords, facilityId: null, target: null };
     const id = body.destination_facility_id!;
     const facility = await ctx.repo.facility(id);
     if (!facility) throw new NotFoundError(`Facility ${id} not found`);
-    const entrance = primaryEntrance(facility);
-    // Never fall back to the street address: trucks are routed to a known truck entrance or not at all.
-    if (!entrance) throw new HttpError(422, 'FACILITY_NO_TRUCK_ENTRANCE', `${facility.name} has no truck entrance on file yet, so DrayVision can't route a truck there.`);
-    return { point: entrance.coords, facilityId: facility.id };
+    // Phase 9: the VERIFIED truck entrance — never the street-address point when one exists. With
+    // none verified, the address point, and the route says so ("not yet verified — navigating to
+    // address"). With neither, no route: DrayVision does not guess a point for a truck.
+    const target = navigationTarget(facility);
+    if (target.kind === 'NONE') throw new HttpError(422, 'FACILITY_NO_TRUCK_ENTRANCE', target.message);
+    return { point: target.coords, facilityId: facility.id, target };
   }
 
   /**
@@ -190,6 +195,7 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
         origin: body.origin,
         destination: destination.point,
         destination_facility_id: destination.facilityId,
+        destination_target: destination.target,
         geometry: c.engine.geometry,
         maneuvers: c.engine.maneuvers,
         distance_m: c.engine.distance_m,

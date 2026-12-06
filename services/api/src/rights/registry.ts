@@ -31,7 +31,7 @@ export interface RightsEntry {
   notes: string;
 }
 
-export const RIGHTS_REGISTRY_VERSION = '2026-12-02.1';
+export const RIGHTS_REGISTRY_VERSION = '2026-12-06.1';
 
 export const rightsRegistry: readonly RightsEntry[] = [
   {
@@ -68,7 +68,7 @@ export const rightsRegistry: readonly RightsEntry[] = [
     attribution: '© MapTiler © OpenStreetMap contributors',
     termsUrl: 'https://www.maptiler.com/terms/cloud/',
     notes:
-      'Read 2026-11-06 (General Terms + Cloud Terms): attribution must be on screen while the map is shown (§5) and OSM attribution linked to openstreetmap.org/copyright; device cache allowed for one end-user (§5); proxy needs written approval (§6); bulk tile download needs written agreement (§6) — route prefetch is off until bulkDownloadAgreementRef is set; no server-side cache and no redistribution as screenshot/static image (§7) — shared views carry text + attribution only. Needs counsel / a human to confirm before marking verified.',
+      'Read 2026-11-06 (General Terms + Cloud Terms): attribution must be on screen while the map is shown (§5) and OSM attribution linked to openstreetmap.org/copyright; device cache allowed for one end-user (§5); proxy needs written approval (§6); bulk tile download needs written agreement (§6) — route prefetch is off until bulkDownloadAgreementRef is set; no server-side cache and no redistribution as screenshot/static image (§7) — shared views carry text + attribution only. Needs counsel / a human to confirm before marking verified. Phase 9 (read 2026-12-06): the aerial preview uses MapTiler "Satellite Hybrid" (map id hybrid-v4, linked from maptiler.com/maps) through the same delivery path; satellite tiles are raster (weight 4 per 512 px tile); the pricing page does not state whether satellite is included on Flex — confirm with MapTiler; the copyright page credits the satellite imagery sources, which the style\'s attribution carries.',
   },
   {
     id: 'tollsmart',
@@ -124,20 +124,44 @@ export const rightsRegistry: readonly RightsEntry[] = [
       'Read 2026-11-30: the RSS feeds are public (511nj.org/client/rest/rss/RSSActiveIncidents, RSSActiveConstruction) and the channel says "Copyright 511nj.org". No terms of use for reuse could be found. Treated as NOT cleared for commercial display: pilot/prod refuse it (unverified) until NJDOT confirms reuse terms in writing. Camera imagery is governed by the camera registry (source `njdot`: LINK_ONLY until NJDOT authorizes re-display).',
   },
   {
-    id: 'google-imagery',
-    name: 'Google street-level / aerial imagery (Know Before You Go previews)',
-    provider: 'Google Maps Platform',
-    dataTypes: ['street-level imagery', 'static map images'],
+    id: 'mapillary',
+    name: 'Mapillary street-level imagery (destination previews, default adapter)',
+    provider: 'Mapillary (Meta)',
+    dataTypes: ['street-level images (thumbnails)', 'image metadata (capture time, position, creator)'],
     status: 'unverified',
     mayDisplay: true,
+    mayCache: true,
+    // Config TTL 1 day, so a creator's deletion or a privacy re-blur reaches drivers within a day.
+    maxCacheTtlSeconds: 86_400,
+    // Terms §11 covers "downloading individual images and serving them from your own servers" —
+    // with the Mapillary logo and a link back (see attribution / notes).
+    mayProxy: true,
+    mayStoreDerived: false,
+    attribution: '© Mapillary · photo by <creator> · CC BY-SA (link: mapillary.com)',
+    termsUrl: 'https://www.mapillary.com/terms',
+    notes:
+      'Read 2026-12-06 — Terms (effective 2024-02-15): user content is licensed CC BY-SA unless Mapillary indicates otherwise (some datasets CC BY-NC-SA); apps must register for a client_id and "materially supplement" Mapillary (not merely redistribute); serving downloaded images from our own servers requires visibly displaying the Mapillary LOGO and linking to the Mapillary homepage or the image page; §12 commercial use is limited to (i) developing products / services / applications and (ii) services for clients — and requires safeguards against re-identifying or un-blurring people or plates, plus incident notice to Meta. API v4 docs (changelog to 2026-12-04): OAuth client token, radius search ≤ 50 m, limit ≤ 50; search 10,000/min, entity 60,000/min per app; no fee stated. We show the creator, "CC BY-SA" and a link with every image (enforced by test). Before marking verified: add the official Mapillary logo asset to the app (text attribution until then) and have counsel confirm our use fits §12.',
+  },
+  {
+    id: 'google-imagery',
+    name: 'Google Street View Static images (destination previews, FALLBACK only)',
+    provider: 'Google Maps Platform',
+    dataTypes: ['street-level images (Street View Static)', 'panorama metadata'],
+    status: 'unverified',
+    mayDisplay: true,
+    // Policies: "pre-fetching, indexing, storing, or caching is generally prohibited, except for place IDs
+    // and panorama IDs" (Terms §3.2.3(a)(b); Service Specific Terms allow caching pano_ID).
     mayCache: false,
     maxCacheTtlSeconds: 0,
+    // Keys never ship on devices, so the image is fetched by our API and passed through (never stored).
+    // Whether that pass-through counts as "rehosting" (§3.2.3(a)(i)) is NOT confirmed: pilot/prod refuse
+    // the Google fallback until imagery.google.proxyApprovalRef holds Google's written confirmation.
     mayProxy: false,
     mayStoreDerived: false,
-    attribution: 'Google',
+    attribution: 'Google Maps',
     termsUrl: 'https://cloud.google.com/maps-platform/terms',
     notes:
-      'Defaulting to NO caching and NO proxying until terms are reviewed. Google terms historically restrict caching and use alongside non-Google maps — this may block use on a MapLibre base map entirely.',
+      'Read 2026-12-06 (developers.google.com Street View Static docs + policies, updated 2026-11-19; Maps Platform Terms; Service Specific Terms): pay-as-you-go per panorama, key (or OAuth) + billing on every request, 30,000 queries/min, images ≤ 640×640, signature recommended; metadata requests are free and unlimited; no caching except panorama IDs; show the "Google Maps" logo or text (sans-serif, 12–16sp, not wrapped/localised) with the image when it is not on a Google map; §3.2.3(e)(ii): Street View imagery and a NON-Google map may not be on the same screen — our maps are MapLibre/MapTiler, so Google images open only on their own map-free screen (flag for counsel); apps need a public Terms of Use and Privacy Policy. Fallback only: called when Mapillary answers with no suitable image; every call metered; bytes served `no-store`.',
   },
   {
     id: 'fhwa-nbi',

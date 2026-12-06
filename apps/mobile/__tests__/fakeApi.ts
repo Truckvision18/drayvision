@@ -8,6 +8,8 @@ import {
   TRAFFIC_DISCLAIMER,
   type CameraCorridorResponse,
   type CameraStill,
+  type DestinationPreview,
+  type DestinationResolveResponse,
   type TrafficCorridorResponse,
   TruckProfileSchema,
   type Facility,
@@ -26,7 +28,7 @@ import {
 } from '@drayvision/shared';
 import { ApiError, type DrayVisionApi } from '../src/api/client';
 import type { KeyValueStore } from '../src/profiles/ProfileContext';
-import { estimatedToll, lRoute, okStill, response } from './fixtures';
+import { destinationPreview, estimatedToll, lRoute, okStill, response, unverifiedFacility } from './fixtures';
 
 /**
  * In-memory stand-in for the DrayVision API with the SAME profile rules as the server:
@@ -46,6 +48,28 @@ export function fakeApi(initial: TruckProfile[] = []) {
     async (_geometry: RouteResponse['routes'][number]['geometry'], _fromAlongM: number): Promise<CameraCorridorResponse> => ({ cameras: [], registry_version: 'test-cameras-1', as_of: '2026-11-06T12:00:00.000Z' }),
   );
   const cameraStill = jest.fn(async (id: string): Promise<CameraStill> => okStill(id));
+  // Phase 9: the facility directory + previews the fake API serves.
+  const previews: Record<string, DestinationPreview> = {
+    'fac-1': destinationPreview(),
+    'fac-3': destinationPreview({
+      facility: unverifiedFacility,
+      target: { kind: 'ADDRESS_POINT', coords: unverifiedFacility.address_location!, entrance_id: null, street: null, message: 'Truck entrance not yet verified — navigating to address' },
+      conditions: { status: 'NO_DATA', reports: [], max_age_s: 21_600, message: 'No data — we won’t guess.' },
+    }),
+  };
+  const resolveDestination = jest.fn(async (q: string): Promise<DestinationResolveResponse> => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = Object.values(previews)
+      .filter((p) => words.every((w) => `${p.facility.name} ${p.facility.street_address}`.toLowerCase().includes(w)))
+      .map((p) => ({ facility_id: p.facility.id, name: p.facility.name, kind: p.facility.kind, street_address: p.facility.street_address, matched_on: 'ADDRESS' as const, target_kind: p.target.kind }));
+    return { query: q, matches, message: matches.length ? null : 'No facility in the DrayVision directory matches that yet. Only directory facilities can be previewed for now.' };
+  });
+  const facilityPreview = jest.fn(async (id: string): Promise<DestinationPreview> => {
+    const p = previews[id];
+    if (!p) throw new ApiError(404, { error: 'NOT_FOUND', message: `Facility ${id} not found` });
+    return p;
+  });
+  const previewImageSource = jest.fn((path: string, opts: { noStore?: boolean } = {}) => ({ uri: `http://api.test${path}`, headers: { 'x-device-id': 'dev-x' }, ...(opts.noStore ? { cache: 'reload' as const } : {}) }));
   const route = jest.fn(async (req: RouteRequest): Promise<RouteResponse> => {
     const p = profiles.find((x) => x.id === req.truck_profile_id);
     if (!p) throw new ApiError(404, { error: 'PROFILE_NOT_FOUND', message: 'not found' });
@@ -112,6 +136,9 @@ export function fakeApi(initial: TruckProfile[] = []) {
     cameras: jest.fn(async () => []),
     cameraCorridor,
     cameraStill,
+    resolveDestination,
+    facilityPreview,
+    previewImageSource,
     facilities: jest.fn(async () => overlays.facilities),
     sponsored: jest.fn(async () => overlays.sponsored),
     route,
@@ -148,6 +175,13 @@ export function fakeApi(initial: TruckProfile[] = []) {
     trafficCorridor,
     cameraCorridor,
     cameraStill,
+    resolveDestination,
+    facilityPreview,
+    previewImageSource,
+    /** Phase 9: replace or add a facility preview the fake server returns. */
+    setPreview: (p: DestinationPreview) => {
+      previews[p.facility.id] = p;
+    },
     /** Flip the server's tile-source flag (what ops would do in config). */
     setTileSource: (source: TileConfig['source']) => {
       tile = tileConfigFixture(source);
@@ -249,8 +283,10 @@ export function overlayFixtures(): { restrictions: Hazard[]; traffic: TrafficIte
         truck_entrances: [
           { id: 'g1', coords: { lng: -74.15, lat: 40.68 }, street: 'Corbin St', is_primary: true, verified_by: 'ops', verified_at: '2026-01-01T00:00:00.000Z', source: 'OFFICIAL', notes: null },
         ],
+        address_location: null,
         receiving_office: null,
         staging_area: null,
+        parking: null,
         docks: [],
         notes: [],
         verification_state: 'VERIFIED',

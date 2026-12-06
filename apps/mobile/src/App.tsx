@@ -16,6 +16,7 @@ import {
 } from './profiles/ProfileContext';
 import { FacilitiesScreen } from './screens/FacilitiesScreen';
 import { KnowBeforeYouGoScreen } from './screens/KnowBeforeYouGoScreen';
+import { DestinationProvider } from './preview/DestinationContext';
 import { NavigateScreen } from './screens/NavigateScreen';
 import { PlanScreen } from './screens/PlanScreen';
 import { ProfilesScreen } from './screens/ProfilesScreen';
@@ -64,7 +65,9 @@ export default function App({
               <MapLayersProvider>
                 <TollConsentProvider api={api} store={kv}>
                   <NavProvider api={api} {...(speaker ? { speaker } : {})}>
-                    <Shell />
+                    <DestinationProvider>
+                      <Shell />
+                    </DestinationProvider>
                   </NavProvider>
                 </TollConsentProvider>
               </MapLayersProvider>

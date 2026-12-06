@@ -11,7 +11,8 @@ describe('provider factory', () => {
     const p = createProviders(loadConfig('test', {}, {}), {});
     // Traffic is fed by the worker and cameras come from the camera rights registry — neither is a per-request provider.
     expect(Object.keys(p).sort()).toEqual(['imagery', 'routing', 'tolls']);
-    expect(Object.values(p).map((x) => x.name)).toEqual(Array(3).fill('mock'));
+    expect([p.routing.name, p.tolls.name, p.imagery.primary.name]).toEqual(Array(3).fill('mock'));
+    expect(p.imagery.fallback).toBeNull();
   });
 
   it('fails at boot when a live provider is selected without its key', () => {

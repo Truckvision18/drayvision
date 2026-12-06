@@ -1,14 +1,12 @@
 import { haversineM } from '@drayvision/shared';
 import { mockTolls } from './tolls/mock.js';
-import type { ImageryProvider, Providers, RoutingProvider } from './types.js';
+import { MockImagery } from './imagery/mock.js';
+import type { Providers, RoutingProvider } from './types.js';
 
 /**
  * Deterministic in-process providers. Used by unit tests and by any environment whose config
  * selects `mock`. They never touch the network and never require a key.
  */
-
-// 1x1 transparent PNG (imagery placeholder; mock camera stills come from providers/cameras/adapters/mock.ts)
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
 const mockSource = { kind: 'OFFICIAL' as const, name: 'mock', dataset_version: 'mock', retrieved_at: '2026-01-01T00:00:00Z', rights_id: 'osm' };
 
@@ -45,16 +43,8 @@ export const mockRouting: RoutingProvider = {
 
 export { mockTolls } from './tolls/mock.js';
 
-export const mockImagery: ImageryProvider = {
-  name: 'mock',
-  rightsId: 'osm',
-  async preview() {
-    return { contentType: 'image/png', body: PIXEL };
-  },
-};
-
 export const mockProviders: Providers = {
   routing: mockRouting,
   tolls: mockTolls,
-  imagery: mockImagery,
+  imagery: { primary: new MockImagery(), fallback: null },
 };

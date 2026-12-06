@@ -1,0 +1,74 @@
+import type { DestinationPreview } from '@drayvision/shared';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useApi } from '../api/ApiContext';
+import { useNav } from '../navigation/NavContext';
+import { useProfiles } from '../profiles/ProfileContext';
+
+type Status = 'idle' | 'loading' | 'ready' | 'error';
+
+interface DestinationValue {
+  preview: DestinationPreview | null;
+  status: Status;
+  error: string | null;
+  /**
+   * Preview Destination (Phase 9): load the facility's preview and aim navigation at its target —
+   * the VERIFIED truck entrance, or (said plainly) the address point. Then plan the route, so the
+   * Know Before You Go screen has the whole trip picture.
+   */
+  previewFacility(facilityId: string): Promise<void>;
+  clear(): void;
+}
+
+const Ctx = createContext<DestinationValue | null>(null);
+
+export function DestinationProvider({ children }: { children: React.ReactNode }) {
+  const api = useApi();
+  const { state, dispatch } = useNav();
+  const { completeness } = useProfiles();
+  const [preview, setPreview] = useState<DestinationPreview | null>(null);
+  const [status, setStatus] = useState<Status>('idle');
+  const [error, setError] = useState<string | null>(null);
+
+  const previewFacility = useCallback(
+    async (facilityId: string) => {
+      setStatus('loading');
+      setError(null);
+      try {
+        const p = await api.facilityPreview(facilityId);
+        setPreview(p);
+        setStatus('ready');
+        if (p.target.coords) {
+          dispatch({ type: 'SET_DESTINATION', destination: p.target.coords });
+          if (completeness?.complete === true) dispatch({ type: 'PLAN' });
+        }
+      } catch (e) {
+        setStatus('error');
+        setError(e instanceof Error ? e.message : 'Could not load the preview');
+      }
+    },
+    [api, dispatch, completeness?.complete],
+  );
+
+  const clear = useCallback(() => {
+    setPreview(null);
+    setStatus('idle');
+    setError(null);
+  }, []);
+
+  // A destination set elsewhere (long-press on the map) is not this facility: drop the stale preview.
+  const dest = state.destination;
+  useEffect(() => {
+    const t = preview?.target.coords;
+    if (!preview || !t) return;
+    if (dest && (dest.lng !== t.lng || dest.lat !== t.lat)) clear();
+  }, [dest, preview, clear]);
+
+  const value = useMemo(() => ({ preview, status, error, previewFacility, clear }), [preview, status, error, previewFacility, clear]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useDestination(): DestinationValue {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useDestination must be used inside <DestinationProvider>');
+  return v;
+}

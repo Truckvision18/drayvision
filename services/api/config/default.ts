@@ -17,6 +17,7 @@ export const defaults: Omit<AppConfig, 'environment'> = {
     routing: 'valhalla',
     tolls: 'mock',
     imagery: 'mock',
+    imageryFallback: 'none',
   },
   requiredEnv: ['DATABASE_URL', 'REDIS_URL'],
   cache: {
@@ -25,7 +26,12 @@ export const defaults: Omit<AppConfig, 'environment'> = {
       tolls: 86_400, // tolls change rarely; one metered call per route-shape × truck × departure bucket per day — only where the provider's terms allow caching (the rights registry caps it; Tollsmart: 0)
       traffic: 120,
       cameras: 60, // unused: camera stills are cached per camera for its registered refresh interval (see `cameras`)
-      imagery: 2_592_000,
+      // Google Street View content may not be cached (only panorama IDs); the rights ceiling is 0 anyway.
+      imagery: 0,
+      imagery_metadata: 0,
+      // Mapillary search results + images: one day, so a creator's deletion or a privacy re-blur
+      // reaches drivers within a day.
+      mapillary: 86_400,
       tiles: 604_800,
       feeds511: 300,
       facilities: 3_600,
@@ -53,6 +59,8 @@ export const defaults: Omit<AppConfig, 'environment'> = {
       traffic: null,
       cameras: null,
       imagery: null,
+      imagery_metadata: null,
+      mapillary: null,
       tiles: null,
       feeds511: null,
     },
@@ -60,7 +68,14 @@ export const defaults: Omit<AppConfig, 'environment'> = {
       tolls: null,
       traffic: null,
       cameras: null,
-      imagery: null,
+      // Google Static Street View (SKU 9BD0-A2EE-44C3): $7.00 per 1,000 for 10,001–100,000 events / month
+      // (developers.google.com/maps/billing-and-pricing/pricing, updated 2026-11-19). Ignores the
+      // 10,000 free monthly events → an upper-bound estimate.
+      imagery: 7 / 1000,
+      // Street View metadata: free, unlimited (SKU 3168-48A9-5C8C).
+      imagery_metadata: 0,
+      // Mapillary API: no charge (rate-limited: search 10,000 / min, entity 60,000 / min per app).
+      mapillary: 0,
       // MapTiler Flex: $0.15 per 1,000 extra API requests (maptiler.com/cloud/pricing, read 2026-11-06).
       // Per *billable* request. Ignores the 500k included requests → an upper-bound estimate.
       tiles: 0.15 / 1000,
@@ -72,6 +87,8 @@ export const defaults: Omit<AppConfig, 'environment'> = {
       traffic: null,
       cameras: null,
       imagery: 200,
+      imagery_metadata: null,
+      mapillary: null,
       tiles: null,
       feeds511: null,
     },
@@ -133,6 +150,20 @@ export const defaults: Omit<AppConfig, 'environment'> = {
   hazardReports: {
     maxPerAccountPerDay: 20,
   },
+  imagery: {
+    searchRadiusM: 50,
+    nearM: 30,
+    oldAfterDays: 730, // two years
+    maxImages: 3,
+    timeoutMs: 8_000,
+    maxImageBytes: 2_000_000,
+    mapillary: { baseUrl: 'https://graph.mapillary.com', limit: 5 },
+    google: { baseUrl: 'https://maps.googleapis.com', size: '640x400', fovDeg: 90, proxyApprovalRef: null },
+  },
+  preview: {
+    aerialZoom: 17,
+    conditionsMaxAgeSeconds: 6 * 3_600,
+  },
   cameras: {
     registryFiles: ['data/cameras/registry.json'],
     disabledSources: [],
@@ -175,6 +206,7 @@ export const defaults: Omit<AppConfig, 'environment'> = {
     maptiler: {
       baseUrl: 'https://api.maptiler.com/',
       styleId: 'streets-v2',
+      aerialStyleId: 'hybrid-v4',
       proxyApprovalRef: null,
       bulkDownloadAgreementRef: null,
       requestWeights: {

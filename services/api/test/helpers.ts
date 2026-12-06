@@ -1,4 +1,4 @@
-import type { CompleteTruckProfile, EngineRoute, Facility, Hazard, HazardInput, TruckProfile, TruckProfileCreate } from '@drayvision/shared';
+import type { CompleteTruckProfile, EngineRoute, Facility, Hazard, HazardInput, TruckProfile, TruckProfileCreate, WaitTimeObservation } from '@drayvision/shared';
 import { vi } from 'vitest';
 import { HazardSchema } from '@drayvision/shared';
 import type { FastifyInstance } from 'fastify';
@@ -91,6 +91,7 @@ export const facility: Facility = {
   name: 'Fixture Terminal',
   kind: 'PORT_TERMINAL',
   street_address: '1 Fixture Way, Port Newark, NJ',
+  address_location: null,
   truck_entrances: [
     {
       id: 'fac-1-gate-b',
@@ -105,6 +106,7 @@ export const facility: Facility = {
   ],
   receiving_office: null,
   staging_area: null,
+  parking: null,
   docks: [],
   notes: [],
   verification_state: 'VERIFIED',
@@ -129,6 +131,7 @@ export function testContext(
     tiles?: TileUpstream | null;
     env?: NodeJS.ProcessEnv;
     fetchImage?: ImageFetcher;
+    waits?: WaitTimeObservation[];
   } = {},
 ): AppContext {
   const config = loadConfig('test', opts.config ?? {}, {});
@@ -148,7 +151,7 @@ export function testContext(
     providers: { ...mockProviders, ...opts.providers },
     cache,
     meter,
-    repo: new MemoryRepository(facilities),
+    repo: new MemoryRepository(facilities, [], opts.waits ?? []),
     profiles: new MemoryProfileRepository(),
     data: {
       restrictions: opts.datasets ?? new RestrictionDatasets(datasetOf(opts.restrictions ?? [], TEST_RESTRICTIONS_VERSION, config.safety)),

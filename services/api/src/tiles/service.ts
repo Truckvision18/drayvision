@@ -42,6 +42,25 @@ function attributionFor(source: TileSource): Attribution[] {
   return source === 'maptiler' ? [MAPTILER_ATTRIBUTION, OSM_ATTRIBUTION] : [OSM_ATTRIBUTION];
 }
 
+/**
+ * The satellite (hybrid) style for the destination preview's aerial view (Phase 9), delivered the
+ * same way as the base map. Null when the tile source has no licensed satellite layer configured.
+ */
+export function aerialStyleUrl(config: AppConfig, env: NodeJS.ProcessEnv, publicBase: string): string | null {
+  const t = config.tiles;
+  const base = publicBase.replace(/\/$/, '');
+  if (t.source === 'mock') return `${base}/tiles/mock/style.json`;
+  if (t.source !== 'maptiler' || !t.maptiler.aerialStyleId) return null;
+  const path = `maps/${encodeURIComponent(t.maptiler.aerialStyleId)}/style.json`;
+  if (t.delivery === 'direct') return `${t.maptiler.baseUrl.replace(/\/$/, '')}/${path}?key=${encodeURIComponent(env.MAPTILER_CLIENT_KEY ?? '')}`;
+  return `${base}/tiles/maptiler/proxy/${path}`;
+}
+
+/** Attribution shown with the aerial view (the style's own sources add the imagery credits). */
+export function aerialAttribution(config: AppConfig): string {
+  return config.tiles.source === 'mock' ? 'Mock aerial (development only)' : `${MAPTILER_ATTRIBUTION.text} ${OSM_ATTRIBUTION.text}`;
+}
+
 /** GET /tiles/config — everything the app needs to render the base map; no app release to change it. */
 export function buildTileConfig(config: AppConfig, env: NodeJS.ProcessEnv, publicBase: string): TileConfig {
   const t = config.tiles;

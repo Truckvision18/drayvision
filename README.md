@@ -104,7 +104,7 @@ also returns `dependencies.{db, cache, routing}`.
 
 ### API routes
 
-Public: `/health`, `/meter`, `/traffic?bbox=`, `/imagery/preview`, `/facilities[?bbox=]`, `/facilities/:id`, `/ports`, `/sponsored[?bbox=]`,
+Public: `/health`, `/meter`, `/traffic?bbox=`, `/facilities[?bbox=]`, `/facilities/:id`, `/ports`, `/sponsored[?bbox=]`,
 `/tiles/style.json`, `/tiles/proxy/*`.
 
 Per account (see [Truck profiles](#truck-profiles)): `/profiles…`, `POST /route`,
@@ -115,6 +115,9 @@ Traffic (Phase 7): `GET /traffic?bbox=`, `POST /traffic/corridor`.
 
 Cameras (Phase 8): `GET /cameras?bbox=`, `POST /cameras/corridor`, `GET /cameras/:id/still`.
 
+Destination preview (Phase 9): `GET /destinations/resolve?q=`, `GET /facilities/:id/preview`,
+`GET /imagery/street/:provider/:id[?heading=]`.
+
 Ops (need `x-ops-token` outside dev/test): `GET /meter`, `GET /traffic/feeds`, `GET /cameras/registry`, `GET /usage/maps`, `POST /safety/replay`,
 `GET /safety/validations?route_id=`, `GET|POST /review/hazard-reports…`.
 
@@ -123,14 +126,16 @@ TypeScript types are derived from it. Every error is `{ error: CODE, message }` 
 `services/api/test/contract.test.ts` calls every endpoint and validates each payload against
 its shared schema.
 
-Google imagery is a shell for now: it checks its key at boot and returns `501` until Phase 9.
+Street-level imagery (Phase 9) is wired: Mapillary is the default adapter and Google Street View
+Static the fallback (off in pilot until Google confirms pass-through serving; see Phase 9 below).
 MapTiler (tiles), Valhalla (routing) and the 511 traffic feeds are wired. Cameras have no
 provider shell: a camera exists only if it is in the camera rights registry (Phase 8).
 
 `POST /route` takes a `RouteRequest`: `origin`, either `destination_facility_id` or
 `destination_coords`, `truck_profile_id` and `departure_time`. A facility destination is
-routed to its **primary truck entrance**. A facility with no entrance on file is refused rather
-than routed to its street address. The response is
+routed to its **verified truck entrance** (Phase 9). With no verified entrance it goes to the
+facility's address point and says so (`destination_target.message`: "Truck entrance not yet
+verified — navigating to address"). With neither, it is refused (`FACILITY_NO_TRUCK_ENTRANCE`). The response is
 `{ outcome, routes, rejected, primary_rejected, blocking_hazards, message }`:
 - `routes` holds only routes that passed safety validation (`PASS` / `PASS_WITH_WARNINGS`).
   When the engine's primary is rejected, the first safe alternate is promoted.
@@ -245,6 +250,58 @@ as inches typed into a metres field.
 **Database:** existing local databases need migration 002 (`make migrate`). New ones get it
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
+
+## Phase 9: Destination Preview & Know Before You Go
+
+The driver sees the right entrance, and what it looks like, before starting the trip.
+
+- **The flow** (Know Before You Go tab): type a delivery address → it resolves to a facility in
+  our directory (`GET /destinations/resolve`, abbreviations like St/Street match; no external
+  geocoder, so an address outside the directory is never guessed) → **Preview Destination**
+  (`GET /facilities/:id/preview`) → the route is planned → **Start Navigation**.
+- **Navigation target** (`navigationTarget()` in `packages/shared/src/facility.ts`, used by both
+  `/route` and the preview):
+  - the **verified** truck entrance's coordinates (`OFFICIAL` / `DRIVER_VERIFIED`, with who and
+    when), never the street-address point;
+  - no verified entrance → the address point (`facilities.geom`, now documented as the address
+    point) and the plain words "Truck entrance not yet verified — navigating to address", with
+    an offer to mark the entrance after arrival (the Phase 10 contribution flow);
+  - neither → no route (`FACILITY_NO_TRUCK_ENTRANCE`).
+- **Imagery** (`services/api/src/providers/imagery/`): `ImageryProvider.getStreetLevel(coords,
+  radius)` returns images with URL, attribution, capture date and licence.
+  - **Mapillary first** (API v4 radius search, ≤ 50 m). Every image shows "© Mapillary · photo
+    by <creator> · CC BY-SA", linked to mapillary.com, and its capture date. Enforced by tests
+    (server and app).
+  - **Google Street View Static is the fallback only**: it is called when Mapillary *answers*
+    with no suitable image (none, undated or outside the radius), never when Mapillary fails.
+    The free metadata call comes first, and every call (metadata and image) is metered. Images
+    are never cached (`no-store`, even on the device) and carry "Google Maps".
+  - Google's terms forbid Street View imagery and a non-Google map on the same screen, and our
+    maps are MapLibre/MapTiler. So a Google image only opens on its **own full screen** with no
+    map. Interactive Street View is out of scope for v1.
+  - Old (> `imagery.oldAfterDays`) or distant (> `imagery.nearM`) images are labelled and always
+    show their capture date. Nothing is presented as current.
+  - Devices never call an imagery vendor: images come from `GET /imagery/street/:provider/:id`.
+    Keys stay on the server, and Mapillary's token is never sent to its CDN.
+- **Aerial view**: MapTiler's "Satellite Hybrid" style (`tiles.maptiler.aerialStyleId:
+  hybrid-v4`), delivered like the base map, with attribution.
+- **Know Before You Go** is one pre-trip screen with five sections:
+  1. the entrance + preview (street level, aerial, verified driver photos, facility notes);
+  2. the route's Phase 5 safety result;
+  3. the Phase 6 toll estimate with its computed-at time;
+  4. reported facility conditions, each with age and validation state, or "No data — we won't
+     guess";
+  5. Phase 8 cameras on the approach.
+
+  Then a single **Start Navigation**. All imagery sits behind the shared parked-only gate
+  (`previews`). While a trip is moving the screen isn't reachable at all.
+- **Config**: `providers.imagery` (`mock` | `mapillary`), `providers.imageryFallback` (`none` |
+  `mock` | `google`), `imagery.*` (radius, labels, Google size / fov, `proxyApprovalRef`),
+  `preview.*`. Keys: `MAPILLARY_ACCESS_TOKEN` (pilot) and `GOOGLE_MAPS_API_KEY` (only with the
+  fallback on). Pilot/prod refuse `imageryFallback: google` until
+  `imagery.google.proxyApprovalRef` / `GOOGLE_STREETVIEW_PROXY_APPROVAL_REF` is set.
+- **Not yet**: verified driver photos and facility condition reports come from Phase 10. Until
+  then those sections say so plainly. Wait-time observations already show, with their age.
 
 ## Phase 8: traffic cameras (authorized feeds only, parked-only viewing)
 
@@ -416,6 +473,13 @@ including concurrent edits from two devices.
   `data/restrictions` holds only sourced records (see its README), and `data/test-routes` only
   cases with evidence.
 - Metering is in memory for now. Phase 13 persists it to the `metered_calls` table.
+- Destination search only knows facilities in our directory (no geocoder is chosen). With
+  `data/facilities` empty, the pilot can preview nothing until facilities are added with
+  evidence.
+- Mapillary attribution is text ("© Mapillary") until the official logo asset is added. Their
+  terms ask for the logo when we serve images from our servers.
+- The Google Street View fallback is off in pilot until Google confirms in writing that serving
+  its images through our API (keys never on devices) is allowed.
 - The production camera registry (`data/cameras/registry.json`) has **no cameras**: the
   pilot shows none until each one is registered with its rights evidence. The 511NY camera
   inventory feed needs the 511NY key and its documentation, which are sent on approval, before
@@ -434,3 +498,8 @@ gate needs at least the following:_
 - [ ] Restriction dataset version stamped on every route and visible in `/health`
 - [ ] Parked-only gate (Phase 8) verified on real devices, iOS and Android: cameras, previews, uploads and sponsored content are all unavailable while moving
 - [ ] Every camera shown is in the camera rights registry with its evidence; `AUTHORIZED_EMBED` only with written authorization on file
+- [ ] Mapillary: official logo shown with every image, and counsel confirms our use fits Terms §12 (commercial use) → `mapillary` rights entry verified
+- [ ] Google Street View fallback: Google's written confirmation of pass-through serving (`imagery.google.proxyApprovalRef`) and counsel sign-off on the own-screen display (Terms §3.2.3(e)), or the fallback stays off
+- [ ] Public Terms of Use and Privacy Policy published (Google Maps Platform requires them for Street View)
+- [ ] MapTiler confirms satellite (hybrid-v4) is included on our plan; satellite raster requests show up in the tile meter
+- [ ] On real iOS and Android devices: Google Street View images are not kept in the image cache (`no-store` / `cache: 'reload'`)

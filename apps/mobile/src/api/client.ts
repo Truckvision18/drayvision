@@ -2,6 +2,8 @@ import {
   CameraCorridorResponseSchema,
   CameraStillSchema,
   CamerasResponseSchema,
+  DestinationPreviewSchema,
+  DestinationResolveResponseSchema,
   FacilitiesResponseSchema,
   HazardReportListSchema,
   HazardReportSchema,
@@ -21,6 +23,8 @@ import {
   type Camera,
   type CameraCorridorResponse,
   type CameraStill,
+  type DestinationPreview,
+  type DestinationResolveResponse,
   type Facility,
   type Hazard,
   type HazardReport,
@@ -112,7 +116,18 @@ export interface TollsApi {
   tollProvider(): Promise<TollProviderInfo>;
 }
 
-export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi & CamerasApi;
+/**
+ * Destination preview (Phase 9): our facility directory, the preview, and its images — every
+ * image through our API (`/imagery/street/...`), never from an imagery vendor.
+ */
+export interface PreviewApi {
+  resolveDestination(q: string): Promise<DestinationResolveResponse>;
+  facilityPreview(facilityId: string): Promise<DestinationPreview>;
+  /** Image source for a preview image path from our API. `noStore`: never cache (Google content). */
+  previewImageSource(imagePath: string, opts?: { noStore?: boolean }): { uri: string; headers: Record<string, string>; cache?: 'reload' };
+}
+
+export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi & CamerasApi & PreviewApi;
 
 export class ApiClient implements DrayVisionApi {
   constructor(
@@ -136,6 +151,10 @@ export class ApiClient implements DrayVisionApi {
     return this.deviceId;
   }
 
+  private identityHeaders(): Record<string, string> {
+    return { 'x-device-id': this.deviceId, ...(this.accountId ? { 'x-account-id': this.accountId } : {}) };
+  }
+
   private async request<S extends z.ZodTypeAny | null>(schema: S, path: string, init: RequestInit = {}): Promise<S extends z.ZodTypeAny ? z.output<S> : void> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), config.api.timeoutMs);
@@ -145,8 +164,7 @@ export class ApiClient implements DrayVisionApi {
         signal: controller.signal,
         headers: {
           'content-type': 'application/json',
-          'x-device-id': this.deviceId,
-          ...(this.accountId ? { 'x-account-id': this.accountId } : {}),
+          ...this.identityHeaders(),
           ...(init.headers ?? {}),
         },
       });
@@ -243,6 +261,19 @@ export class ApiClient implements DrayVisionApi {
 
   async facilities(b: BBox): Promise<Facility[]> {
     return (await this.request(FacilitiesResponseSchema, `/facilities?${this.bbox(b)}`)).facilities;
+  }
+
+  resolveDestination(q: string): Promise<DestinationResolveResponse> {
+    return this.request(DestinationResolveResponseSchema, `/destinations/resolve?q=${encodeURIComponent(q)}`);
+  }
+
+  facilityPreview(facilityId: string): Promise<DestinationPreview> {
+    return this.request(DestinationPreviewSchema, `/facilities/${encodeURIComponent(facilityId)}/preview`);
+  }
+
+  previewImageSource(imagePath: string, opts: { noStore?: boolean } = {}): { uri: string; headers: Record<string, string>; cache?: 'reload' } {
+    if (!imagePath.startsWith('/imagery/street/')) throw new Error('preview images come only from our API');
+    return { uri: `${this.baseUrl}${imagePath}`, headers: this.identityHeaders(), ...(opts.noStore ? { cache: 'reload' as const } : {}) };
   }
 
   async sponsored(b: BBox): Promise<SponsoredListing[]> {

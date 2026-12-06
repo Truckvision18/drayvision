@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NavigationTargetSchema } from './facility.js';
 import { IdSchema, IsoDateTimeSchema, LineCoordinatesSchema, LngLatSchema } from './geo.js';
 import { COVERAGE_NOTICE, HazardTypeSchema, RouteHazardSchema } from './hazard.js';
 import { RouteTollSchema } from './toll.js';
@@ -157,6 +158,11 @@ export const RouteSchema = z.object({
   origin: LngLatSchema,
   destination: LngLatSchema,
   destination_facility_id: IdSchema.nullable(),
+  /**
+   * For a facility destination: what navigation targets — the verified truck entrance, or (said
+   * plainly) the address point when no entrance is verified yet. Null for raw coordinates.
+   */
+  destination_target: NavigationTargetSchema.nullable().default(null),
   geometry: LineCoordinatesSchema.min(2),
   maneuvers: z.array(ManeuverSchema).min(1),
   distance_m: z.number().nonnegative(),

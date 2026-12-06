@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand. Source: services/api/src/rights/registry.ts -->
 <!-- Regenerate with: npm run rights:doc -->
 
-Registry version: `2026-12-02.1`
+Registry version: `2026-12-06.1`
 
 What we may display, cache, proxy and store from each source, and how it must be attributed.
 Pilot and prod refuse to serve any source whose status is not `verified`.
@@ -15,7 +15,8 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 | `tollsmart` Tollsmart toll estimates (Toll API) | **unverified** | yes | no | yes | no | — |
 | `ny511` 511NY data feeds (traffic events; camera inventory in Phase 8) | **unverified** | yes | yes (config TTL) | yes | yes | powered by 511NY |
 | `nj511-rss` 511NJ incident and construction RSS feeds | **unverified** | yes | yes (config TTL) | yes | no | Source: 511NJ |
-| `google-imagery` Google street-level / aerial imagery (Know Before You Go previews) | **unverified** | yes | no | no | no | Google |
+| `mapillary` Mapillary street-level imagery (destination previews, default adapter) | **unverified** | yes | yes (≤ 86400s) | yes | no | © Mapillary · photo by <creator> · CC BY-SA (link: mapillary.com) |
+| `google-imagery` Google Street View Static images (destination previews, FALLBACK only) | **unverified** | yes | no | no | no | Google Maps |
 | `fhwa-nbi` FHWA National Bridge Inventory (state DOT bridge data) | **unverified** | yes | yes (config TTL) | yes | yes | Source: FHWA National Bridge Inventory |
 | `nycdot-low-bridges` NYC DOT Citywide Low Bridges | **unverified** | yes | yes (config TTL) | yes | yes | Source: NYC DOT |
 | `driver-contributions` Driver-contributed reports (wait times, entrance notes, photos) | **unverified** | yes | yes (config TTL) | yes | yes | — |
@@ -36,7 +37,7 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Data: base map tiles; styles; glyphs; sprites
 - Terms: https://www.maptiler.com/terms/cloud/
 - Verified: not verified
-- Notes: Read 2026-11-06 (General Terms + Cloud Terms): attribution must be on screen while the map is shown (§5) and OSM attribution linked to openstreetmap.org/copyright; device cache allowed for one end-user (§5); proxy needs written approval (§6); bulk tile download needs written agreement (§6) — route prefetch is off until bulkDownloadAgreementRef is set; no server-side cache and no redistribution as screenshot/static image (§7) — shared views carry text + attribution only. Needs counsel / a human to confirm before marking verified.
+- Notes: Read 2026-11-06 (General Terms + Cloud Terms): attribution must be on screen while the map is shown (§5) and OSM attribution linked to openstreetmap.org/copyright; device cache allowed for one end-user (§5); proxy needs written approval (§6); bulk tile download needs written agreement (§6) — route prefetch is off until bulkDownloadAgreementRef is set; no server-side cache and no redistribution as screenshot/static image (§7) — shared views carry text + attribution only. Needs counsel / a human to confirm before marking verified. Phase 9 (read 2026-12-06): the aerial preview uses MapTiler "Satellite Hybrid" (map id hybrid-v4, linked from maptiler.com/maps) through the same delivery path; satellite tiles are raster (weight 4 per 512 px tile); the pricing page does not state whether satellite is included on Flex — confirm with MapTiler; the copyright page credits the satellite imagery sources, which the style's attribution carries.
 
 ### Tollsmart toll estimates (Toll API) (`tollsmart`)
 
@@ -62,13 +63,21 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Verified: not verified
 - Notes: Read 2026-11-30: the RSS feeds are public (511nj.org/client/rest/rss/RSSActiveIncidents, RSSActiveConstruction) and the channel says "Copyright 511nj.org". No terms of use for reuse could be found. Treated as NOT cleared for commercial display: pilot/prod refuse it (unverified) until NJDOT confirms reuse terms in writing. Camera imagery is governed by the camera registry (source `njdot`: LINK_ONLY until NJDOT authorizes re-display).
 
-### Google street-level / aerial imagery (Know Before You Go previews) (`google-imagery`)
+### Mapillary street-level imagery (destination previews, default adapter) (`mapillary`)
+
+- Provider: Mapillary (Meta)
+- Data: street-level images (thumbnails); image metadata (capture time, position, creator)
+- Terms: https://www.mapillary.com/terms
+- Verified: not verified
+- Notes: Read 2026-12-06 — Terms (effective 2024-02-15): user content is licensed CC BY-SA unless Mapillary indicates otherwise (some datasets CC BY-NC-SA); apps must register for a client_id and "materially supplement" Mapillary (not merely redistribute); serving downloaded images from our own servers requires visibly displaying the Mapillary LOGO and linking to the Mapillary homepage or the image page; §12 commercial use is limited to (i) developing products / services / applications and (ii) services for clients — and requires safeguards against re-identifying or un-blurring people or plates, plus incident notice to Meta. API v4 docs (changelog to 2026-12-04): OAuth client token, radius search ≤ 50 m, limit ≤ 50; search 10,000/min, entity 60,000/min per app; no fee stated. We show the creator, "CC BY-SA" and a link with every image (enforced by test). Before marking verified: add the official Mapillary logo asset to the app (text attribution until then) and have counsel confirm our use fits §12.
+
+### Google Street View Static images (destination previews, FALLBACK only) (`google-imagery`)
 
 - Provider: Google Maps Platform
-- Data: street-level imagery; static map images
+- Data: street-level images (Street View Static); panorama metadata
 - Terms: https://cloud.google.com/maps-platform/terms
 - Verified: not verified
-- Notes: Defaulting to NO caching and NO proxying until terms are reviewed. Google terms historically restrict caching and use alongside non-Google maps — this may block use on a MapLibre base map entirely.
+- Notes: Read 2026-12-06 (developers.google.com Street View Static docs + policies, updated 2026-11-19; Maps Platform Terms; Service Specific Terms): pay-as-you-go per panorama, key (or OAuth) + billing on every request, 30,000 queries/min, images ≤ 640×640, signature recommended; metadata requests are free and unlimited; no caching except panorama IDs; show the "Google Maps" logo or text (sans-serif, 12–16sp, not wrapped/localised) with the image when it is not on a Google map; §3.2.3(e)(ii): Street View imagery and a NON-Google map may not be on the same screen — our maps are MapLibre/MapTiler, so Google images open only on their own map-free screen (flag for counsel); apps need a public Terms of Use and Privacy Policy. Fallback only: called when Mapillary answers with no suitable image; every call metered; bytes served `no-store`.
 
 ### FHWA National Bridge Inventory (state DOT bridge data) (`fhwa-nbi`)
 

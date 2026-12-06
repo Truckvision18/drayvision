@@ -55,19 +55,17 @@ export interface BinaryResource {
 }
 
 export type { TollProvider, TollQuote } from './tolls/types.js';
+import type { ImageryProviders } from './imagery/types.js';
+export type { ImageryProvider, ImageryProviders } from './imagery/types.js';
 export { TollUnavailableError } from './tolls/types.js';
 
 
-export interface ImageryProvider {
-  readonly name: string;
-  readonly rightsId: string;
-  preview(location: LngLat, headingDeg: number): Promise<BinaryResource>;
-}
 
 export interface Providers {
   routing: RoutingProvider;
   tolls: TollProvider;
-  imagery: ImageryProvider;
+  /** Street-level imagery adapters (Phase 9): Mapillary primary, optional fallback. */
+  imagery: ImageryProviders;
 }
 
 export class ProviderNotImplementedError extends HttpError {

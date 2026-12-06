@@ -12,8 +12,7 @@ import {
   type Route,
   type RouteResponse,
   type SafetyStatus,
-  type TruckProfile,
-} from '@drayvision/shared';
+  type TruckProfile, type DestinationPreview, type Facility, type StreetImage, navigationTarget } from '@drayvision/shared';
 
 /** A complete 40' container rig, as the server would return it. Validated against the shared schema. */
 export function profile(over: Partial<TruckProfile> = {}): TruckProfile {
@@ -221,3 +220,84 @@ export function okStill(id: string, over: { timestamp?: string; timestamp_kind?:
     next_refresh_at: over.next_refresh_at ?? new Date(now + 30_000).toISOString(),
   });
 }
+
+// ---- Phase 9: destination preview ---------------------------------------------------------------
+
+/** The verified truck entrance of the preview fixture — NOT its street-address point. */
+export const ENTRANCE = { lng: -74.15, lat: 40.68 };
+export const ADDRESS_POINT = { lng: -74.155, lat: 40.682 };
+
+export function previewFacility(over: Partial<Facility> = {}): Facility {
+  return {
+    id: 'fac-1',
+    name: 'Port Fixture Terminal',
+    kind: 'PORT_TERMINAL',
+    street_address: '1 Fixture Way, Port Newark, NJ',
+    address_location: ADDRESS_POINT,
+    truck_entrances: [
+      { id: 'g1', coords: ENTRANCE, street: 'Corbin St', is_primary: true, verified_by: 'ops', verified_at: '2026-01-01T00:00:00.000Z', source: 'OFFICIAL', notes: null },
+    ],
+    receiving_office: { coords: null, description: 'Gate house, window 3' },
+    staging_area: { coords: null, description: 'Lot C along Corbin St' },
+    parking: { coords: null, description: 'No overnight parking' },
+    docks: [{ id: 'd1', label: 'Dock 4', coords: null, notes: 'reefers' }],
+    notes: [{ text: 'Use lane 2 for empties', source: 'DRIVER_VERIFIED', created_at: '2026-10-01T00:00:00.000Z' }],
+    verification_state: 'VERIFIED',
+    requires_twic: true,
+    ...over,
+  };
+}
+
+export function streetImage(over: Partial<StreetImage> = {}): StreetImage {
+  return {
+    id: 'mly-1',
+    provider: 'mapillary',
+    image_path: '/imagery/street/mapillary/mly-1?heading=93',
+    location: { lng: ENTRANCE.lng, lat: ENTRANCE.lat + 0.00007 },
+    distance_m: 8,
+    heading_deg: 92.5,
+    captured_at: '2026-05-02T14:30:00.000Z',
+    captured_precision: 'DAY',
+    age: 'RECENT',
+    proximity: 'NEAR',
+    attribution: { text: '© Mapillary · photo by portdriver', link_url: 'https://www.mapillary.com', creator: 'portdriver', license: 'CC BY-SA', license_url: 'https://www.mapillary.com/terms' },
+    display: 'INLINE',
+    ...over,
+  };
+}
+
+export function destinationPreview(over: Partial<DestinationPreview> = {}): DestinationPreview {
+  const facility = over.facility ?? previewFacility();
+  return {
+    facility,
+    target: navigationTarget(facility),
+    street_level: { status: 'OK', provider: 'mapillary', fallback_used: false, images: [streetImage()], message: null },
+    aerial: { status: 'OK', center: ENTRANCE, zoom: 17, style_url: 'http://api.test/tiles/maptiler/proxy/maps/hybrid-v4/style.json', attribution: '© MapTiler © OpenStreetMap contributors', message: null },
+    driver_photos: { status: 'NONE_YET', photos: [], message: 'No verified driver photos yet.' },
+    conditions: {
+      status: 'OK',
+      reports: [{ id: 'w1', kind: 'WAIT', summary: 'About 35 min wait', reported_at: '2026-11-06T12:40:00.000Z', age_s: 1_200, validation: 'UNVALIDATED', source: 'Driver report' }],
+      max_age_s: 21_600,
+      message: null,
+    },
+    generated_at: '2026-11-06T13:00:00.000Z',
+    ...over,
+  };
+}
+
+/** A warehouse whose only entrance is UNVERIFIED: navigation goes to its address point, said plainly. */
+export const unverifiedFacility = previewFacility({
+  id: 'fac-3',
+  name: 'Harbor Logistics Warehouse',
+  kind: 'WAREHOUSE',
+  street_address: '200 Port St, Newark, NJ',
+  address_location: { lng: -74.16, lat: 40.69 },
+  truck_entrances: [{ id: 'u1', coords: { lng: -74.161, lat: 40.6905 }, street: 'Dock Rd', is_primary: true, verified_by: null, verified_at: null, source: 'UNVERIFIED', notes: null }],
+  receiving_office: null,
+  staging_area: null,
+  parking: null,
+  docks: [],
+  notes: [],
+  verification_state: 'UNVERIFIED',
+  requires_twic: false,
+});
