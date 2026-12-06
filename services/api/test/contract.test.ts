@@ -1,9 +1,17 @@
 /**
  * Contract tests: every API payload — for this phase and the later ones (routing, tolls, traffic,
- * cameras, facilities / ports, sponsored, health, errors) — validates against the shared schemas
+ * cameras, facilities, ports (Phase 11), sponsored, health, errors) — validates against the shared schemas
  * in @drayvision/shared. If a handler drifts from the shared types, this fails.
  */
 import {
+  CurrentTrackingSchema,
+  PortMaintenanceReportSchema,
+  PortReportResultSchema,
+  TerminalDetailSchema,
+  TrackingPointsAckSchema,
+  TrackingSessionSchema,
+  TrackingStopResultSchema,
+  WaitEstimateSchema,
   ContributionListSchema,
   ContributionSchema,
   ContributorStatusSchema,
@@ -136,6 +144,64 @@ const cases: Array<[string, (a: Awaited<ReturnType<typeof setup>>) => Promise<un
   ['GET /moderation/operator-flags (Phase 10)', ({ app }) => app.inject({ url: '/moderation/operator-flags' }).then((r) => r.json()), OperatorFlagListSchema],
   ['GET /moderation/log (Phase 10)', ({ app }) => app.inject({ url: '/moderation/log' }).then((r) => r.json()), ModerationLogSchema],
   ['POST /moderation/maintenance (Phase 10)', ({ app }) => app.inject({ method: 'POST', url: '/moderation/maintenance' }).then((r) => r.json()), MaintenanceReportSchema],
+  ['GET /ports/terminals/:id (Phase 11)', ({ app }) => app.inject({ url: `/ports/terminals/${facility.id}` }).then((r) => r.json()), TerminalDetailSchema],
+  ['GET /ports/terminals/:id/wait (Phase 11)', ({ app }) => app.inject({ url: `/ports/terminals/${facility.id}/wait` }).then((r) => r.json()), WaitEstimateSchema],
+  ['GET /facilities/:id/preview?move= (Phase 11)', ({ app }) => app.inject({ url: `/facilities/${facility.id}/preview?move=import-pickup` }).then((r) => r.json()), DestinationPreviewSchema],
+  [
+    'POST /ports/terminals/:id/gate-events (Phase 11)',
+    ({ app }) => app.inject({ method: 'POST', url: `/ports/terminals/${facility.id}/gate-events`, headers: auth(), payload: { kind: 'ARRIVED_AT_GATE', vehicle_state: 'PARKED' } }).then((r) => r.json()),
+    PortReportResultSchema,
+  ],
+  [
+    'POST /ports/terminals/:id/wait-reports (Phase 11)',
+    ({ app }) => app.inject({ method: 'POST', url: `/ports/terminals/${facility.id}/wait-reports`, headers: auth(), payload: { wait_minutes: 35, vehicle_state: 'PARKED' } }).then((r) => r.json()),
+    PortReportResultSchema,
+  ],
+  [
+    'POST /ports/terminals/:id/wait-corrections (Phase 11)',
+    ({ app }) => app.inject({ method: 'POST', url: `/ports/terminals/${facility.id}/wait-corrections`, headers: auth(), payload: { kind: 'STOPPED', vehicle_state: 'PARKED' } }).then((r) => r.json()),
+    PortReportResultSchema,
+  ],
+  [
+    'POST /port-tracking/sessions (Phase 11)',
+    ({ app }) => app.inject({ method: 'POST', url: '/port-tracking/sessions', headers: auth(), payload: { terminal_id: facility.id, move_id: 'import-pickup', consent: true } }).then((r) => r.json()),
+    TrackingSessionSchema,
+  ],
+  [
+    'GET /port-tracking/sessions/current (Phase 11)',
+    async ({ app }) => {
+      await app.inject({ method: 'POST', url: '/port-tracking/sessions', headers: auth(), payload: { terminal_id: facility.id, consent: true } });
+      return (await app.inject({ url: '/port-tracking/sessions/current', headers: auth() })).json();
+    },
+    CurrentTrackingSchema,
+  ],
+  [
+    'POST /port-tracking/sessions/:id/points (Phase 11)',
+    async ({ app }) => {
+      const s = (await app.inject({ method: 'POST', url: '/port-tracking/sessions', headers: auth(), payload: { terminal_id: facility.id, consent: true } })).json();
+      const points = [{ t: new Date(Date.parse(s.started_at) + 30_000).toISOString(), lng: -74.1, lat: 40.671, accuracy_m: 6 }];
+      return (await app.inject({ method: 'POST', url: `/port-tracking/sessions/${s.id}/points`, headers: auth(), payload: { points } })).json();
+    },
+    TrackingPointsAckSchema,
+  ],
+  [
+    'POST /port-tracking/sessions/:id/stop (Phase 11)',
+    async ({ app }) => {
+      const s = (await app.inject({ method: 'POST', url: '/port-tracking/sessions', headers: auth(), payload: { terminal_id: facility.id, consent: true } })).json();
+      return (await app.inject({ method: 'POST', url: `/port-tracking/sessions/${s.id}/stop`, headers: auth() })).json();
+    },
+    TrackingStopResultSchema,
+  ],
+  [
+    'TRACKING_ENDED error (Phase 11)',
+    async ({ app }) => {
+      const s = (await app.inject({ method: 'POST', url: '/port-tracking/sessions', headers: auth(), payload: { terminal_id: facility.id, consent: true } })).json();
+      await app.inject({ method: 'POST', url: `/port-tracking/sessions/${s.id}/stop`, headers: auth() });
+      return (await app.inject({ method: 'POST', url: `/port-tracking/sessions/${s.id}/points`, headers: auth(), payload: { points: [{ t: s.started_at, lng: -74.1, lat: 40.67 }] } })).json();
+    },
+    ApiErrorSchema,
+  ],
+  ['POST /ports/maintenance (Phase 11)', ({ app }) => app.inject({ method: 'POST', url: '/ports/maintenance' }).then((r) => r.json()), PortMaintenanceReportSchema],
   ['NOT_IMPLEMENTED error (live provider shell)', () => {
     const { app } = testApp({ config: { auth: { mode: 'token' } } });
     return app.inject({ url: '/profiles', headers: auth() }).then((r) => r.json());

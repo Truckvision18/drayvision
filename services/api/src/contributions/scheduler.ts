@@ -1,5 +1,6 @@
 import type { Cache } from '../cache/cache.js';
-import type { ContributionService } from './service.js';
+import { IntervalJob } from '../maintenance.js';
+import type { ContributionService, MaintenanceReport } from './service.js';
 
 export interface MaintenanceRun {
   /** False when another worker already ran this interval's maintenance (this one did nothing). */
@@ -12,49 +13,41 @@ export interface MaintenanceRun {
 /**
  * Runs `ContributionService.maintenance()` (driver-verified entrance decay, re-validation rounds,
  * purge of retained originals past their deletion date) once per `contributions.
- * maintenanceIntervalSeconds`, across every worker replica: each interval has one slot key in the
- * shared cache and only the replica that sets it runs. A failure is logged and retried next
- * interval; it never stops the worker.
+ * maintenanceIntervalSeconds`, across every worker replica (see `IntervalJob`).
  */
 export class MaintenanceScheduler {
-  private timer: NodeJS.Timeout | null = null;
+  private readonly job: IntervalJob<MaintenanceReport>;
 
-  constructor(
-    private readonly deps: {
-      contributions: ContributionService;
-      cache: Cache;
-      intervalSeconds: number;
-      now: () => Date;
-      log: (msg: string, extra?: Record<string, unknown>) => void;
-    },
-  ) {}
+  constructor(deps: {
+    contributions: ContributionService;
+    cache: Cache;
+    intervalSeconds: number;
+    now: () => Date;
+    log: (msg: string, extra?: Record<string, unknown>) => void;
+  }) {
+    this.job = new IntervalJob({
+      name: 'contributions',
+      run: () => deps.contributions.maintenance(),
+      summary: (r) => ({ decayed_entrances: r.decayed_entrances.length, originals_deleted: r.originals_deleted.length }),
+      cache: deps.cache,
+      intervalSeconds: deps.intervalSeconds,
+      now: deps.now,
+      log: deps.log,
+    });
+  }
 
   async runOnce(): Promise<MaintenanceRun> {
-    const { intervalSeconds, now, cache, contributions, log } = this.deps;
-    const slot = Math.floor(now().getTime() / (intervalSeconds * 1000));
-    const won = await cache.setIfAbsent(`contributions:maintenance:${slot}`, String(process.pid), intervalSeconds * 2);
-    if (!won) return { ran: false };
-    try {
-      const report = await contributions.maintenance();
-      const run = { ran: true, decayed: report.decayed_entrances.length, originalsDeleted: report.originals_deleted.length };
-      log('contributions maintenance', { decayed_entrances: run.decayed, originals_deleted: run.originalsDeleted });
-      return run;
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      log('contributions maintenance failed', { error });
-      return { ran: true, error };
-    }
+    const r = await this.job.runOnce();
+    if (!r.ran) return { ran: false };
+    if (r.error !== undefined) return { ran: true, error: r.error };
+    return { ran: true, decayed: r.result!.decayed_entrances.length, originalsDeleted: r.result!.originals_deleted.length };
   }
 
   start(): void {
-    if (this.timer) return;
-    void this.runOnce();
-    this.timer = setInterval(() => void this.runOnce(), this.deps.intervalSeconds * 1000);
-    this.timer.unref();
+    this.job.start();
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    this.job.stop();
   }
 }

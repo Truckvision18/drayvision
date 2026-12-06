@@ -271,6 +271,60 @@ export const configSchema = z.object({
       path: ['originals', 'reason'],
       message: 'keeping unblurred originals needs a documented moderation reason',
     }),
+  /**
+   * NY/NJ port intelligence (Phase 11): the terminal directory, wait estimates (always with a
+   * confidence and basis) and per-trip opt-in GPS. Raw individual data is purged after
+   * `tracking.rawRetentionDays`; only anonymous observations are kept beyond that.
+   */
+  ports: z.object({
+    /** Terminal directory files (repo-relative). Every record names its source and last-verified date. */
+    directoryFiles: z.array(z.string().min(1)).min(1),
+    /** A terminal record last verified longer ago than this is labelled stale in the app. */
+    staleAfterDays: positiveInt,
+    /** Phase 8 cameras within this distance of a terminal are linked to it (m). */
+    cameraRadiusM: z.number().positive(),
+    /** Terminal-published status: 'none' until a feed's display rights are verified; 'mock' is dev/test only. */
+    statusProvider: z.enum(['none', 'mock']),
+    waits: z.object({
+      /** Observations within this window make the estimate. */
+      windowMinutes: positiveInt,
+      /** With nothing in the window, older observations up to this age still give a LOW, "old reports" estimate. */
+      staleWindowMinutes: positiveInt,
+      /** HIGH needs the newest observation within this many minutes (MEDIUM: twice this). */
+      freshMinutes: positiveInt,
+      /** Weighted observations needed for HIGH / MEDIUM confidence. */
+      highMinSamples: z.number().positive(),
+      mediumMinSamples: z.number().positive(),
+      /** k-anonymity: GPS trip observations count only when at least this many trips are in the window. */
+      minGpsTrips: positiveInt,
+      /** Weight of each source in the sample count and the median (order of trust). */
+      weights: z.object({ GEOFENCE_DWELL: z.number().positive(), DRIVER_GATE_TIMES: z.number().positive(), DRIVER_REPORT: z.number().positive(), TERMINAL_FEED: z.number().positive() }),
+      /** Corrections newer than the newest observation, within this window, shape the estimate. */
+      correctionWindowMinutes: positiveInt,
+      /** Estimates are rounded to this many minutes. */
+      roundMinutes: positiveInt,
+      /** Longer than this is not a gate wait (bad data). */
+      maxWaitMinutes: positiveInt,
+    }),
+    tracking: z.object({
+      /** The app sends only points within this distance of the move's gate. */
+      zoneRadiusM: z.number().positive(),
+      /** Joining the queue: first point within this distance of the gate. */
+      queueRadiusM: z.number().positive(),
+      /** Passing the gate: first point within this distance of the gate. */
+      gateRadiusM: z.number().positive(),
+      /** Fewer points than this inside the zone make no observation. */
+      minPoints: positiveInt,
+      /** A session stops on its own after this long. */
+      maxSessionHours: positiveInt,
+      /** Raw points, sessions and gate events (individual data) are deleted after this many days. */
+      rawRetentionDays: z.number().int().min(1).max(30),
+    }),
+    /** Per account per UTC day. */
+    limits: z.object({ gateEvents: positiveInt, waitReports: positiveInt, corrections: positiveInt, trackingSessions: positiveInt }),
+    /** Worker interval for session expiry and the raw-data purge. */
+    maintenanceIntervalSeconds: positiveInt,
+  }),
   /** Know Before You Go (Phase 9). */
   preview: z.object({
     /** Aerial view zoom around the navigation target. */

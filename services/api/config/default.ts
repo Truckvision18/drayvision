@@ -187,6 +187,36 @@ export const defaults: Omit<AppConfig, 'environment'> = {
     moderationSlaHours: 24,
     maintenanceIntervalSeconds: 3_600,
   },
+  ports: {
+    // Ships empty: every terminal record needs a source and a last-verified date (data/ports/README.md).
+    directoryFiles: ['data/ports/terminals.json'],
+    staleAfterDays: 30,
+    cameraRadiusM: 3_000,
+    // No terminal status feed has verified display rights: terminals' own pages are linked, not shown.
+    statusProvider: 'none',
+    waits: {
+      windowMinutes: 120,
+      staleWindowMinutes: 360,
+      freshMinutes: 30,
+      highMinSamples: 8,
+      mediumMinSamples: 3,
+      minGpsTrips: 3,
+      weights: { GEOFENCE_DWELL: 1, DRIVER_GATE_TIMES: 0.8, DRIVER_REPORT: 0.5, TERMINAL_FEED: 0.25 },
+      correctionWindowMinutes: 45,
+      roundMinutes: 5,
+      maxWaitMinutes: 600,
+    },
+    tracking: {
+      zoneRadiusM: 2_000,
+      queueRadiusM: 800,
+      gateRadiusM: 75,
+      minPoints: 3,
+      maxSessionHours: 8,
+      rawRetentionDays: 30,
+    },
+    limits: { gateEvents: 20, waitReports: 10, corrections: 10, trackingSessions: 6 },
+    maintenanceIntervalSeconds: 3_600,
+  },
   preview: {
     aerialZoom: 17,
     conditionsMaxAgeSeconds: 6 * 3_600,

@@ -16,6 +16,8 @@ export const test: DeepPartial<AppConfig> = {
     storage: { backend: 'memory' },
     noPhotoZoneFiles: ['services/api/test/fixtures/no-photo-zones.json'],
   },
+  // Fixture terminal directory and a deterministic mock terminal status feed.
+  ports: { directoryFiles: ['services/api/test/fixtures/ports/terminals.json'], statusProvider: 'mock' },
   // Fixture cameras of every rights status; fast peer polling (no real waits in tests).
   cameras: { registryFiles: ['services/api/test/fixtures/cameras/registry.json'], peerWaitMs: 200, peerPollMs: 5 },
   // One deterministic mock feed; tests drive the poller by hand (no timers, no network).

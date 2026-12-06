@@ -17,7 +17,7 @@ import { ContributionStateError } from '../contributions/model.js';
 import { publicView } from '../contributions/service.js';
 import type { AppContext } from '../context.js';
 import { HttpError } from '../errors.js';
-import { parseBody } from './schemas.js';
+import { parseBody, requireParked } from './schemas.js';
 
 /**
  * Phase 10 — driver-contributed facility intelligence & moderation.
@@ -61,12 +61,6 @@ export function registerContributionRoutes(app: FastifyInstance, ctx: AppContext
     } catch {
       return false;
     }
-  };
-
-  const requireParked = (body: unknown, what: string): Record<string, unknown> => {
-    const raw = (body ?? {}) as Record<string, unknown>;
-    if (raw.vehicle_state !== 'PARKED') throw new HttpError(409, 'NOT_PARKED', `${what} can only be added while the truck is parked.`);
-    return raw;
   };
 
   const conflicts = async <T>(fn: () => Promise<T>): Promise<T> => {

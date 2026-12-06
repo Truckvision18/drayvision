@@ -1,12 +1,10 @@
 import {
   FacilitySchema,
   SponsoredListingSchema,
-  WaitTimeObservationSchema,
   type Facility,
   type FacilityNote,
   type SponsoredListing,
   type TruckEntrance,
-  type WaitTimeObservation,
 } from '@drayvision/shared';
 import type pg from 'pg';
 import { NotFoundError } from '../errors.js';
@@ -151,16 +149,6 @@ export class PgRepository implements Repository {
         active_to: iso(r.active_to),
       }),
     );
-  }
-
-  async latestWaitTimes(ids: string[]): Promise<WaitTimeObservation[]> {
-    if (ids.length === 0) return [];
-    const { rows } = await this.pool.query(
-      `SELECT DISTINCT ON (facility_id) facility_id, observed_at, wait_minutes, source
-         FROM wait_time_observations WHERE facility_id = ANY($1) ORDER BY facility_id, observed_at DESC`,
-      [ids],
-    );
-    return rows.map((r) => WaitTimeObservationSchema.parse({ ...r, observed_at: iso(r.observed_at) }));
   }
 
   async ping(): Promise<boolean> {

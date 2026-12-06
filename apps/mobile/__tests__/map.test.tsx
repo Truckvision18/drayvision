@@ -37,7 +37,8 @@ describe('attribution (automated UI test — fails if attribution is missing)', 
     };
 
     check(); // plan view
-    fireEvent.press(screen.getByTestId('tab-facilities'));
+    fireEvent.press(screen.getByTestId('tab-port'));
+    fireEvent.press(screen.getByTestId('port-segment-map'));
     expect(screen.getByTestId('map-facility')).toBeTruthy();
     check(); // facility view
     fireEvent.press(screen.getByTestId('tab-plan'));
@@ -202,7 +203,8 @@ describe('usage analytics', () => {
     const { gps, server } = await boot();
     await waitFor(() => expect(server.api.reportMapSession).toHaveBeenCalledTimes(1));
     expect(server.api.reportMapSession).toHaveBeenCalledWith({ session_id: expect.stringMatching(/^[0-9a-f-]{36}$/), view: 'plan', started_at: expect.any(String) });
-    fireEvent.press(screen.getByTestId('tab-facilities'));
+    fireEvent.press(screen.getByTestId('tab-port'));
+    fireEvent.press(screen.getByTestId('port-segment-map'));
     await waitFor(() => expect(server.api.reportMapSession).toHaveBeenLastCalledWith(expect.objectContaining({ view: 'facility' })));
     fireEvent.press(screen.getByTestId('tab-plan'));
     await startTrip(gps);

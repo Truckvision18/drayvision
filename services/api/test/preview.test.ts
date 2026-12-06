@@ -314,15 +314,19 @@ describe('Phase 9 — directory resolution, facility conditions, input validatio
     expect((await get(a, '/destinations/resolve?q=a')).statusCode).toBe(400);
   });
 
-  it('shows recent facility conditions with age + validation state, and "No data — we won’t guess" otherwise', async () => {
+  it('a terminal’s gate wait is an estimate with its confidence (Phase 11); "No data — we won’t guess" otherwise', async () => {
     const fresh = { facility_id: 'fac-1', observed_at: new Date(NOW - 20 * 60_000).toISOString(), wait_minutes: 35, source: 'DRIVER_REPORT' as const };
     const stale = { facility_id: 'fac-3', observed_at: new Date(NOW - 2 * 86_400_000).toISOString(), wait_minutes: 90, source: 'TERMINAL_FEED' as const };
     const { app: a } = app({ primary: new MockImagery(), fallback: null }, { waits: [fresh, stale] });
     const p1 = DestinationPreviewSchema.parse((await get(a, '/facilities/fac-1/preview')).json());
-    expect(p1.conditions.status).toBe('OK');
-    expect(p1.conditions.reports[0]).toMatchObject({ kind: 'WAIT', summary: 'About 35 min wait', validation: 'UNVALIDATED', source: 'Driver report' });
-    expect(p1.conditions.reports[0]!.age_s).toBeGreaterThanOrEqual(20 * 60);
+    // One driver report: shown, but labelled LOW confidence with its basis — never a bare number.
+    expect(p1.wait).toMatchObject({ status: 'ESTIMATE', minutes: { typical: 35 }, confidence: 'LOW', basis: { driver_reports: 1 } });
+    expect(p1.wait!.status === 'ESTIMATE' && p1.wait!.basis_text).toMatch(/^Only 1 driver report in the last 2 h, newest 20 min ago/);
+    // Waits are no longer "conditions": nothing else reported → No data.
+    expect(p1.conditions).toMatchObject({ status: 'NO_DATA', reports: [], message: NO_DATA_WONT_GUESS });
     const p3 = DestinationPreviewSchema.parse((await get(a, '/facilities/fac-3/preview')).json());
+    expect(p3.wait).toBeNull(); // not a terminal in the port directory
+    expect(p3.port).toBeNull();
     expect(p3.conditions).toMatchObject({ status: 'NO_DATA', reports: [], message: NO_DATA_WONT_GUESS });
     expect(p3.driver_photos).toMatchObject({ status: 'NONE_YET', photos: [] });
   });

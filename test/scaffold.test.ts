@@ -152,6 +152,9 @@ describe('one parked-only gate for the whole app (Phase 8)', () => {
       ['contrib/MyContributions.tsx', /<ParkedOnly surface="uploads"/],
       ['map/MapLayersContext.tsx', /useParkedGate\('sponsored'\)/],
       ['screens/ProfileEditor.tsx', /surface="profile-edit"/],
+      ['port/GateReports.tsx', /<ParkedOnly surface="uploads">/],
+      ['port/TrackingOptIn.tsx', /<ParkedOnly surface="uploads"/],
+      ['screens/PortScreen.tsx', /<ParkedOnly surface="cameras">/],
       ['App.tsx', /useNavigationOnly\(\)/],
     ];
     for (const [file, use] of uses) {
@@ -180,6 +183,21 @@ describe('one parked-only gate for the whole app (Phase 8)', () => {
     const panel = read('apps/mobile/src/contrib/AddWhatYouKnow.tsx');
     expect(panel.indexOf('api.photoPolicy(')).toBeGreaterThan(-1);
     expect(panel.indexOf('api.photoPolicy(')).toBeLessThan(panel.indexOf('takePhoto()'));
+  });
+
+  it('Phase 11: positions leave the phone from one module, only inside an opted-in session; nothing sponsored touches it', () => {
+    const senders = files.filter((f) => /sendTrackingPoints\(/.test(readFileSync(f, 'utf8'))).map(rel);
+    expect(senders).toEqual(['api/client.ts', 'port/PortTrackingContext.tsx']);
+    const ctx = read('apps/mobile/src/port/PortTrackingContext.tsx');
+    // Only fixes inside the session's zone are kept, and starting always carries the driver's consent.
+    expect(ctx).toMatch(/haversineM\(fix\.location, session\.zone\.center\) > session\.zone\.radius_m\) return;/);
+    expect(ctx).toMatch(/startTracking\(\{ terminal_id: terminalId, move_id: moveId, consent: true \}\)/);
+    const starters = files.filter((f) => /\.start\(terminalId, moveId\)|tracking\.start\(/.test(readFileSync(f, 'utf8'))).map(rel);
+    expect(starters).toEqual(['port/TrackingOptIn.tsx']);
+    // Advertisers get aggregate port-area placement only: no sponsored/advertiser code reads tracking or wait data.
+    const sponsoredCode = files.filter((f) => rel(f) !== 'api/client.ts' && (/sponsor|advertis/i.test(rel(f)) || /SponsoredListing/.test(readFileSync(f, 'utf8'))));
+    expect(sponsoredCode.length).toBeGreaterThan(0);
+    for (const f of sponsoredCode) expect({ file: rel(f), port: /port\/(PortTrackingContext|GateReports|TrackingOptIn)|usePortTracking|currentTracking|sendTrackingPoints/.test(readFileSync(f, 'utf8')) }).toEqual({ file: rel(f), port: false });
   });
 
   it('camera images reach the app only through our API: one still call, no image URLs from the camera source', () => {

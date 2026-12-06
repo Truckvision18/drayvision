@@ -1,0 +1,85 @@
+{
+  "version": "test-ports-1",
+  "records": [
+    {
+      "facility_id": "fac-1",
+      "port_area": "PORT_NEWARK",
+      "operator": "Fixture Terminal Operator",
+      "gate_hours": [
+        { "days": ["MON", "TUE", "WED", "THU", "FRI"], "open": "06:00", "close": "18:00", "note": null },
+        { "days": ["SAT"], "open": "07:00", "close": "12:00", "note": "Empty returns only" }
+      ],
+      "gate_info": "TWIC card required at the in-gate (fixture text).",
+      "moves": [
+        {
+          "id": "import-pickup",
+          "direction": "PICKUP",
+          "load": "LOADED",
+          "label": "Import pickup (loaded)",
+          "entrance_id": null,
+          "process": "Appointment required. Have the container number and pickup number ready at the gate (fixture text).",
+          "appointment_required": true
+        },
+        {
+          "id": "empty-return",
+          "direction": "DROPOFF",
+          "load": "EMPTY",
+          "label": "Empty return",
+          "entrance_id": null,
+          "process": null,
+          "appointment_required": false
+        }
+      ],
+      "status_link": { "url": "https://status.fixture.test/fac-1", "label": "Fixture terminal gate status" },
+      "provenance": {
+        "source": "Fixture terminal's published gate page",
+        "source_url": "https://status.fixture.test/fac-1/gates",
+        "last_verified_at": "2026-11-01T00:00:00.000Z",
+        "verified_by": "ops@drayvision"
+      }
+    },
+    {
+      "facility_id": "fac-port-2",
+      "port_area": "PORT_ELIZABETH",
+      "operator": "Fixture Elizabeth Operator",
+      "gate_hours": [{ "days": ["MON", "TUE", "WED", "THU", "FRI"], "open": "07:00", "close": "17:00", "note": null }],
+      "gate_info": null,
+      "moves": [
+        {
+          "id": "export-dropoff",
+          "direction": "DROPOFF",
+          "load": "LOADED",
+          "label": "Export drop-off (loaded)",
+          "entrance_id": null,
+          "process": "Booking number required (fixture text).",
+          "appointment_required": true
+        },
+        {
+          "id": "empty-return",
+          "direction": "DROPOFF",
+          "load": "EMPTY",
+          "label": "Empty return",
+          "entrance_id": "fac-port-2-empties",
+          "process": "Empties use the separate empty-return gate (fixture text).",
+          "appointment_required": false
+        },
+        {
+          "id": "chassis-return",
+          "direction": "DROPOFF",
+          "load": null,
+          "label": "Chassis return",
+          "entrance_id": "fac-port-2-chassis",
+          "process": null,
+          "appointment_required": null
+        }
+      ],
+      "status_link": null,
+      "provenance": {
+        "source": "Fixture terminal's driver guide (PDF)",
+        "source_url": null,
+        "last_verified_at": "2026-06-01T00:00:00.000Z",
+        "verified_by": "ops@drayvision"
+      }
+    }
+  ]
+}

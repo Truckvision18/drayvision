@@ -216,7 +216,8 @@ describe('feeds and facilities', () => {
     expect((await app.inject({ url: '/facilities' })).json().facilities).toHaveLength(2);
     expect((await app.inject({ url: '/facilities?bbox=-74.2,40.6,-74.0,40.7' })).json().facilities.map((f: { id: string }) => f.id)).toEqual(['fac-1']);
     expect((await app.inject({ url: '/facilities/nope' })).json().error).toBe('NOT_FOUND');
-    expect((await app.inject({ url: '/ports' })).json().ports[0]).toMatchObject({ id: 'fac-1', latest_wait: null });
+    // Phase 11: the terminal directory, each terminal with a wait estimate (none yet → "we won't guess").
+    expect((await app.inject({ url: '/ports' })).json().terminals[0]).toMatchObject({ facility_id: 'fac-1', wait: { status: 'NO_DATA' } });
   });
 
   it('unknown paths and malformed JSON use the ApiError shape', async () => {

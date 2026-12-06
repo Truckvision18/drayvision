@@ -104,7 +104,7 @@ also returns `dependencies.{db, cache, routing}`.
 
 ### API routes
 
-Public: `/health`, `/meter`, `/traffic?bbox=`, `/facilities[?bbox=]`, `/facilities/:id`, `/ports`, `/sponsored[?bbox=]`,
+Public: `/health`, `/meter`, `/traffic?bbox=`, `/facilities[?bbox=]`, `/facilities/:id`, `/sponsored[?bbox=]`,
 `/tiles/style.json`, `/tiles/proxy/*`.
 
 Per account (see [Truck profiles](#truck-profiles)): `/profiles…`, `POST /route`,
@@ -125,9 +125,15 @@ Driver contributions (Phase 10, parked only): `GET /contributor/me`,
 `POST /facilities/:id/entrances/:entranceId/validations`, `GET /contributions/:id/photo`.
 Facility operators (no account): `POST /facilities/:id/operator-flags`.
 
+NY/NJ port (Phase 11): `GET /ports`, `GET /ports/terminals/:id`, `GET /ports/terminals/:id/wait`
+(no account); `POST /ports/terminals/:id/gate-events|wait-reports|wait-corrections` (account,
+parked only); opt-in trip sharing `POST /port-tracking/sessions`, `GET /port-tracking/sessions/current`,
+`POST /port-tracking/sessions/:id/points`, `POST /port-tracking/sessions/:id/stop` (account).
+`GET /facilities/:id/preview?move=<moveId>` is Know Before You Go for one move at a terminal.
+
 Ops (need `x-ops-token` outside dev/test): `GET /meter`, `GET /traffic/feeds`, `GET /cameras/registry`, `GET /usage/maps`, `POST /safety/replay`,
 `GET /safety/validations?route_id=`, `GET|POST /review/hazard-reports…`, `/moderation/…` (Phase 10 queue,
-decisions, operator flags, log, maintenance).
+decisions, operator flags, log, maintenance), `GET /ports/directory`, `POST /ports/maintenance` (Phase 11).
 
 Every request and response body is defined once in `packages/shared` as a zod schema, and the
 TypeScript types are derived from it. Every error is `{ error: CODE, message }` (`ApiErrorSchema`).
@@ -258,6 +264,75 @@ as inches typed into a metres field.
 **Database:** existing local databases need migration 002 (`make migrate`). New ones get it
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
+
+## Phase 11: NY/NJ port intelligence (the pilot)
+
+The pilot market starts where the plan says: the NY/NJ terminals. In the app this is the **Port**
+tab, which replaces the Facilities tab (the facility map is its **Map** segment).
+
+- **Terminal directory** (`data/ports/terminals.json`, see its README). Each terminal is a
+  facility (Phase 2/9 model). The directory adds the port area, operator, gate hours and gate
+  notes as published, the moves the terminal handles, and a link to its own status page. Every
+  record names its source and last-verified date. A record older than `ports.staleAfterDays`
+  (30) is labelled **stale** in the list, on the terminal and in Know Before You Go. Phase 8
+  cameras within `ports.cameraRadiusM` (3 km) are listed with their distance. They are parked
+  only, and a LINK_ONLY camera stays a link. **The directory ships empty**: each terminal needs
+  verified published information before it goes in.
+- **Move flow.** Terminal → move (import pickup, empty return, …) → Know Before You Go,
+  pre-filled for that move. It shows the move's published process and appointment rule, the gate
+  wait, gate hours, how fresh the terminal's information is, and the optional wait sharing.
+  Navigation targets the **move's own verified gate**. When that gate isn't verified it targets
+  the terminal's verified truck entrance and says so. The route is the Phase 4 + 5 safety-checked
+  route, with tolls from Phase 6.
+- **Wait estimates** (`services/api/src/ports/estimate.ts`). The sources, in order of trust:
+  1. Anonymous gate times from drivers who opted in to share a trip (`GEOFENCE_DWELL`). These
+     count only once at least `minGpsTrips` (3) trips are in the window.
+  2. Driver reports: "arrived at gate" / "cleared the gate" pairs (`DRIVER_GATE_TIMES`) and
+     "I waited N min" (`DRIVER_REPORT`).
+  3. A terminal-published status, where one has verified display rights. **None does yet**
+     (`ports.statusProvider: none`).
+
+  Each source has a weight. The estimate is the weighted median and range over the last 2 h. It
+  is **HIGH** confidence only with enough weighted samples (8) and fresh ones (newest ≤ 30 min),
+  **MEDIUM** with fewer, and otherwise **LOW**. Older reports (up to 6 h) give a LOW "old
+  reports" estimate, and with nothing at all it says "No data — we won't guess". The headline is
+  always "About N min wait (low–high) · X confidence", and the **basis** line comes with it
+  ("From 12 DrayVision trips in the last 2 h…", "Only 2 driver reports… — low confidence").
+  Corrections from drivers on site ("gate is moving fast / stopped") shape the estimate and are
+  **shown as part of it**.
+- **Reports from the gate** (account, **parked only** through the shared gate `uploads`):
+  arrived / cleared, a wait report, and a correction. Each is stored **without the account**: as
+  an anonymous observation with its time rounded to 5 min, one per driver per terminal per 2 h,
+  under daily limits.
+- **Opt-in trip sharing** (`port/PortTrackingContext.tsx`). It is off unless the driver turns it
+  on for this trip, after a disclosure built from the server's own terms: the zone, the session
+  limit and the retention. The driver turns it on while parked and can stop it with one tap
+  anywhere, including the driving screen. It also stops on arrival, when the trip ends, and
+  after `maxSessionHours` (8).
+  - The phone keeps and sends **only positions inside the zone**: 1.2 mi (2 km) around the
+    move's gate, at most one every 10 s. The server discards anything outside the zone or the
+    session's time.
+  - On stop or expiry, the server works out the time from joining the queue (800 m) to passing
+    the gate (75 m) and keeps only that number, anonymously.
+  - Raw sessions, points and unpaired "arrived" taps are **deleted** after
+    `tracking.rawRetentionDays` (default 30, allowed 1–30) by the worker (`IntervalJob 'ports'`)
+    or `POST /ports/maintenance`.
+- **Privacy guarantees** (tests prove them):
+  - No route returns a trace, a point or another driver's session. The sweep in `ports.test.ts`
+    calls every GET route the API registers, with every id it knows, as the driver and as ops,
+    and checks that no response contains a shared point. The only points route is the driver's
+    own upload.
+  - A driver who never opted in contributes no observations.
+  - Advertisers (Phase 12) get aggregate port-area placement only: no sponsored code can read
+    tracking or wait data (scaffold rule).
+- **Storage**: `007_ports.sql`: `wait_corrections`, `port_tracking_sessions` (one active per
+  account), `port_trace_points` and `port_gate_events`, plus a source check on
+  `wait_time_observations`. `make test-pg` runs the store suite against Postgres.
+- **Fail-closed until decided**:
+  - In pilot / prod every driver-data route answers `451` until the contributor licence is in
+    our Terms, because the `driver-contributions` rights entry is unverified. The app then hides
+    reports and the opt-in and says sharing is switched off.
+  - Stop always works.
 
 ## Phase 10: driver contributions & moderation
 
@@ -557,6 +632,17 @@ The driver sees the right entrance, and what it looks like, before starting the 
   and counsel marks `driver-contributions` verified.
 - `data/no-photo-zones` ships empty: each zone needs a published source (military installations,
   secure terminal areas, an upheld operator request).
+- `data/ports/terminals.json` ships empty: each NY/NJ terminal needs its published gate hours,
+  moves and process checked against the terminal's own pages, with a date (see its README).
+  No terminal status feed is integrated: none has verified display rights, so each terminal's
+  own page is a link only.
+- Port trip sharing runs while the app is in the foreground. The app asks for no background
+  location, so a trip with the phone locked or the app in the background sends nothing.
+- A driver who taps "arrived/cleared" and also shares the same trip by GPS can count twice in
+  one estimate window. The manual-report dedupe doesn't apply to GPS trips, because GPS rows
+  carry no account. The k-anonymity floor and weighting limit the effect.
+- The gate-dwell heuristic measures from the first position within 800 m of the gate to the
+  first within 75 m. Staging inside 800 m that isn't the gate line counts as waiting.
 - The production camera registry (`data/cameras/registry.json`) has **no cameras**: the
   pilot shows none until each one is registered with its rights evidence. The 511NY camera
   inventory feed needs the 511NY key and its documentation, which are sent on approval, before

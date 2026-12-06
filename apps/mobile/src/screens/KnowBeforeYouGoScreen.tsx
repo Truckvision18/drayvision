@@ -8,6 +8,7 @@ import { Button } from '../components/ui';
 import { useNav } from '../navigation/NavContext';
 import { activeRoute, type NavState } from '../navigation/navState';
 import { AddWhatYouKnow } from '../contrib/AddWhatYouKnow';
+import { PortMoveBlock } from '../port/PortMoveBlock';
 import { DriverPhotos } from '../preview/DriverPhotos';
 import { AerialPreview } from '../preview/AerialPreview';
 import { useDestination } from '../preview/DestinationContext';
@@ -21,7 +22,9 @@ import { colors, space } from '../theme';
 /**
  * Know Before You Go (Phase 9): one pre-trip screen with the whole picture, then ONE action.
  *  1. Verified truck entrance + the Destination Preview (how navigation targets it, street-level
- *     imagery, aerial view, verified driver photos, facility notes)
+ *     imagery, aerial view, verified driver photos, facility notes). At a port terminal (Phase 11)
+ *     also the chosen move, its process, the gate wait with its confidence, gate hours and the
+ *     optional per-trip wait sharing.
  *  2. Route restrictions / warnings (Phase 5 safety result for the chosen route)
  *  3. Toll estimate + when it was computed (Phase 6)
  *  4. Reported facility conditions, each with age + validation state
@@ -59,6 +62,7 @@ export function KnowBeforeYouGoScreen() {
             </View>
             {preview.entrance_disputes.length > 0 ? <Disputes disputes={preview.entrance_disputes} /> : null}
             <EntranceTarget target={preview.target} />
+            {preview.port ? <PortMoveBlock facilityId={preview.facility.id} port={preview.port} wait={preview.wait} /> : null}
             <Sub title="Street level">
               <StreetImages street={preview.street_level} targetNoun={targetNoun} />
             </Sub>

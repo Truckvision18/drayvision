@@ -13,9 +13,11 @@ interface DestinationValue {
   /**
    * Preview Destination (Phase 9): load the facility's preview and aim navigation at its target —
    * the VERIFIED truck entrance, or (said plainly) the address point. Then plan the route, so the
-   * Know Before You Go screen has the whole trip picture.
+   * Know Before You Go screen has the whole trip picture. With `moveId` (Phase 11, a port
+   * terminal), the preview is for that move: the target is the move's verified gate and the
+   * preview carries the terminal's wait estimate and the move's process.
    */
-  previewFacility(facilityId: string): Promise<void>;
+  previewFacility(facilityId: string, opts?: { moveId?: string | null }): Promise<void>;
   /**
    * Reload the current preview (e.g. after a contribution changed the entrance under review).
    * Re-aims and re-plans only if the navigation target moved.
@@ -35,11 +37,11 @@ export function DestinationProvider({ children }: { children: React.ReactNode })
   const [error, setError] = useState<string | null>(null);
 
   const previewFacility = useCallback(
-    async (facilityId: string) => {
+    async (facilityId: string, opts: { moveId?: string | null } = {}) => {
       setStatus('loading');
       setError(null);
       try {
-        const p = await api.facilityPreview(facilityId);
+        const p = await api.facilityPreview(facilityId, { moveId: opts.moveId ?? null });
         setPreview(p);
         setStatus('ready');
         if (p.target.coords) {
@@ -57,7 +59,7 @@ export function DestinationProvider({ children }: { children: React.ReactNode })
   const refresh = useCallback(async () => {
     if (!preview) return;
     try {
-      const p = await api.facilityPreview(preview.facility.id);
+      const p = await api.facilityPreview(preview.facility.id, { moveId: preview.port?.move?.id ?? null });
       setPreview(p);
       const before = preview.target.coords;
       const after = p.target.coords;

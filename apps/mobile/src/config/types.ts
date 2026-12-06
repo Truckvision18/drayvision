@@ -92,6 +92,22 @@ export interface MobileConfig {
     /** Minimum time between reroute requests. */
     rerouteMinIntervalSeconds: number;
   };
+  /** NY/NJ port intelligence (Phase 11). */
+  ports: {
+    /** Re-ask our API for the terminal list / waits this often while the Port tab is open. */
+    waitRefreshSeconds: number;
+    /**
+     * Opt-in trip sharing. Only positions inside the session's zone are kept on the phone for
+     * sending, at most one per `trackingSampleSeconds`, and only when the fix is at least this accurate.
+     */
+    trackingSampleSeconds: number;
+    trackingMaxAccuracyM: number;
+    /** Send waiting positions once this many are buffered, or every `trackingFlushSeconds`. */
+    trackingBatchPoints: number;
+    trackingFlushSeconds: number;
+    /** Positions held while offline; the oldest are dropped beyond this. */
+    trackingMaxBuffered: number;
+  };
   /**
    * Account identity. Real sign-in isn't built yet: dev builds send this id as `x-account-id`
    * (the API only accepts that header in dev/test). There is deliberately NO default truck

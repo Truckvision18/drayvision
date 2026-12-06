@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
 import { RateLimiter } from './cache/rateLimit.js';
 import type { AppContext } from './context.js';
 import { HttpError } from './errors.js';
@@ -33,13 +33,15 @@ function limitGroup(url: string): keyof AppContext['config']['rateLimits']['perD
     case 'contributions':
     case 'contributor':
     case 'moderation':
+    case 'port-tracking':
       return 'default';
     default:
       return 'default';
   }
 }
 
-export function buildApp(ctx: AppContext, opts: { logger?: boolean } = {}): FastifyInstance {
+/** `onRoute` sees every route as it is registered (tests enumerate the API surface with it). */
+export function buildApp(ctx: AppContext, opts: { logger?: boolean; onRoute?: (route: RouteOptions) => void } = {}): FastifyInstance {
   const { config } = ctx;
   const app = Fastify({
     logger: opts.logger ?? false,
@@ -47,6 +49,8 @@ export function buildApp(ctx: AppContext, opts: { logger?: boolean } = {}): Fast
     requestTimeout: config.server.requestTimeoutMs,
     trustProxy: true,
   });
+
+  if (opts.onRoute) app.addHook('onRoute', opts.onRoute);
 
   const limiter = new RateLimiter(config.rateLimits.windowSeconds);
   app.addHook('onRequest', async (req, reply) => {

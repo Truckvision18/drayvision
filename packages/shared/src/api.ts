@@ -41,6 +41,10 @@ export const ApiErrorCodeSchema = z.enum([
   'VALIDATION_NOT_ALLOWED',
   'CONTRIBUTION_STATE_CONFLICT',
   'INTERNAL',
+  /** Phase 11: this port-tracking session has ended (stopped, expired) — nothing more is recorded. */
+  'TRACKING_ENDED',
+  /** Phase 11: this port-tracking session has sent as many points as one trip can. */
+  'TRACKING_LIMIT',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

@@ -40,6 +40,7 @@ const defaults: MobileConfig = {
     snapBacktrackM: 30,
     rerouteMinIntervalSeconds: 10,
   },
+  ports: { waitRefreshSeconds: 120, trackingSampleSeconds: 10, trackingMaxAccuracyM: 50, trackingBatchPoints: 10, trackingFlushSeconds: 60, trackingMaxBuffered: 500 },
   account: { devAccountId: 'dev-device-account' },
   deviceCache: {
     routeTtlSeconds: 300,

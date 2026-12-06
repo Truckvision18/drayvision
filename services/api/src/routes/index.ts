@@ -12,6 +12,7 @@ import { registerCameraRoutes } from './cameras.js';
 import { registerTileRoutes } from './tiles.js';
 import { registerPreviewRoutes } from './preview.js';
 import { registerContributionRoutes } from './contributions.js';
+import { registerPortRoutes } from './ports.js';
 import { parseBBox } from './schemas.js';
 
 /** Register every HTTP route. Each group is small on purpose — later phases grow them. */
@@ -61,13 +62,6 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
     return f;
   });
 
-  // ---- /ports ----------------------------------------------------------------------------
-  app.get('/ports', async () => {
-    const ports = (await repo.facilities(null)).filter((f) => f.kind === 'PORT_TERMINAL');
-    const waits = await repo.latestWaitTimes(ports.map((p) => p.id));
-    return { ports: ports.map((p) => ({ ...p, latest_wait: waits.find((w) => w.facility_id === p.id) ?? null })) };
-  });
-
   // ---- /sponsored ------------------------------------------------------------------------
   app.get<{ Querystring: { bbox?: string } }>('/sponsored', async (req) => {
     const listings = await repo.sponsored(parseBBox(req.query.bbox), ctx.now());
@@ -83,4 +77,5 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   registerCameraRoutes(app, ctx);
   registerPreviewRoutes(app, ctx);
   registerContributionRoutes(app, ctx);
+  registerPortRoutes(app, ctx);
 }

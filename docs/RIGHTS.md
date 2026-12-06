@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand. Source: services/api/src/rights/registry.ts -->
 <!-- Regenerate with: npm run rights:doc -->
 
-Registry version: `2026-12-06.1`
+Registry version: `2026-12-06.2`
 
 What we may display, cache, proxy and store from each source, and how it must be attributed.
 Pilot and prod refuse to serve any source whose status is not `verified`.
@@ -19,7 +19,8 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 | `google-imagery` Google Street View Static images (destination previews, FALLBACK only) | **unverified** | yes | no | no | no | Google Maps |
 | `fhwa-nbi` FHWA National Bridge Inventory (state DOT bridge data) | **unverified** | yes | yes (config TTL) | yes | yes | Source: FHWA National Bridge Inventory |
 | `nycdot-low-bridges` NYC DOT Citywide Low Bridges | **unverified** | yes | yes (config TTL) | yes | yes | Source: NYC DOT |
-| `driver-contributions` Driver-contributed reports (wait times, entrance notes, photos) | **unverified** | yes | yes (config TTL) | yes | yes | — |
+| `driver-contributions` Driver-contributed reports (wait times, gate taps, opt-in trip positions, entrance notes, photos) | **unverified** | yes | yes (config TTL) | yes | yes | — |
+| `terminal-status-pages` NY/NJ terminal operators’ own status / gate pages | **unverified** | no | no | no | no | — |
 
 ## Details
 
@@ -95,13 +96,21 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Verified: not verified
 - Notes: Read 2026-11-30: the NYC Open Data metadata lists no licence; NYC.gov terms of use could not be fetched from this environment (HTTP 403). Data dated 2009-07-13. Confirm NYC Open Data terms before marking verified.
 
-### Driver-contributed reports (wait times, entrance notes, photos) (`driver-contributions`)
+### Driver-contributed reports (wait times, gate taps, opt-in trip positions, entrance notes, photos) (`driver-contributions`)
 
 - Provider: DrayVision users
-- Data: wait-time reports; entrance notes; photos
+- Data: wait-time reports; gate arrived / cleared taps; wait corrections; opt-in port trip positions (zone only); entrance notes; photos
 - Terms: not yet located
 - Verified: not verified
-- Notes: Requires a contributor licence in our Terms before collection starts: until then pilot/prod refuse collection and display (451). Phase 10 built the safeguards: faces and plates are blurred before anything is public (uploads refused until a detector is chosen), all photo metadata is stripped, unblurred originals are deleted unless a documented moderation need keeps them to a deletion date, and nothing is public until a moderator or independent drivers verify it.
+- Notes: Requires a contributor licence in our Terms before collection starts: until then pilot/prod refuse collection and display (451). Phase 10 built the safeguards: faces and plates are blurred before anything is public (uploads refused until a detector is chosen), all photo metadata is stripped, unblurred originals are deleted unless a documented moderation need keeps them to a deletion date, and nothing is public until a moderator or independent drivers verify it. Phase 11 (port waits): reports and gate taps are kept without the account (anonymous observation, time rounded to 5 min); GPS is per-trip opt-in with explicit consent, only positions within the zone around the gate are accepted, only the computed gate wait is kept anonymously, and raw sessions / positions / unpaired taps are deleted after ports.tracking.rawRetentionDays (default 30). No individual trace is ever returned, shown to other drivers, sold, or shared with advertisers (they get aggregate port-area placement only). GPS gate times count only once ports.waits.minGpsTrips (3) trips are in the window.
+
+### NY/NJ terminal operators’ own status / gate pages (`terminal-status-pages`)
+
+- Provider: Each terminal operator
+- Data: gate status; gate hours; advisories
+- Terms: not yet located
+- Verified: not verified
+- Notes: LINK_ONLY. No terminal’s terms of use have been checked, so the app only links to each terminal’s own page (status_link in data/ports/terminals.json) and never shows, caches or parses its content; ports.statusProvider stays "none". Gate hours and moves in the directory are entered by a person from the terminal’s published information, with source and last-verified date. Before any terminal feed is shown in the app: get that terminal’s written permission or verified terms, record them here, and mark the entry verified.
 
 ## Traffic cameras (Phase 8)
 

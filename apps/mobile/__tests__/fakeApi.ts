@@ -1,4 +1,19 @@
 import {
+  GateEventCreateSchema,
+  TrackingStartSchema,
+  WaitCorrectionCreateSchema,
+  WaitReportCreateSchema,
+  type GateEventCreate,
+  type PortReportResult,
+  type PortsResponse,
+  type TerminalDetail,
+  type TerminalSummary,
+  type TrackingPoint,
+  type TrackingSession,
+  type TrackingStart,
+  type WaitCorrectionCreate,
+  type WaitEstimate,
+  type WaitReportCreate,
   ConditionReportCreateSchema,
   ContributionSchema,
   NoteContributionCreateSchema,
@@ -43,7 +58,7 @@ import {
 } from '@drayvision/shared';
 import { ApiError, type DrayVisionApi } from '../src/api/client';
 import type { KeyValueStore } from '../src/profiles/ProfileContext';
-import { destinationPreview, estimatedToll, lRoute, okStill, response, unverifiedFacility } from './fixtures';
+import { SHARING, destinationPreview, estimatedToll, lRoute, noWaitData, okStill, portMovePreview, response, terminalDetail, terminalSummary, unverifiedFacility } from './fixtures';
 
 /**
  * In-memory stand-in for the DrayVision API with the SAME profile rules as the server:
@@ -79,10 +94,71 @@ export function fakeApi(initial: TruckProfile[] = []) {
       .map((p) => ({ facility_id: p.facility.id, name: p.facility.name, kind: p.facility.kind, street_address: p.facility.street_address, matched_on: 'ADDRESS' as const, target_kind: p.target.kind }));
     return { query: q, matches, message: matches.length ? null : 'No facility in the DrayVision directory matches that yet. Only directory facilities can be previewed for now.' };
   });
-  const facilityPreview = jest.fn(async (id: string): Promise<DestinationPreview> => {
+  // Phase 11: the port directory (one terminal, fac-1), wait estimates, gate reports, trip sharing.
+  let terminals: TerminalSummary[] = [terminalSummary()];
+  const details: Record<string, TerminalDetail> = { 'fac-1': terminalDetail() };
+  let session: TrackingSession | null = null;
+  const sentPoints: TrackingPoint[] = [];
+  const waitOf = (id: string): WaitEstimate => details[id]?.wait ?? noWaitData;
+  const reportReply = (id: string, message: string): PortReportResult => ({ recorded: true, message, wait: waitOf(id) });
+  let sharing = SHARING;
+  const ports = jest.fn(async (): Promise<PortsResponse> => ({
+    directory_version: 'test-ports-1',
+    terminals,
+    sharing,
+    message: terminals.length ? null : 'No terminals in the DrayVision port directory yet — each is added once its gates and hours are verified.',
+  }));
+  const terminal = jest.fn(async (id: string): Promise<TerminalDetail> => {
+    const d = details[id];
+    if (!d) throw new ApiError(404, { error: 'NOT_FOUND', message: `Terminal ${id} is not in the DrayVision port directory` });
+    return d;
+  });
+  const terminalWait = jest.fn(async (id: string) => waitOf(id));
+  const gateEvent = jest.fn(async (id: string, input: GateEventCreate) => {
+    const parsed = GateEventCreateSchema.parse(input); // same rules as the server: vehicle_state PARKED
+    return reportReply(id, parsed.kind === 'ARRIVED_AT_GATE' ? 'Arrival noted. Tap “Cleared the gate” once you’re through — only the time between the two is kept.' : 'Thanks — your 42 min at the gate is now part of the estimate, without your name on it.');
+  });
+  const waitReport = jest.fn(async (id: string, input: WaitReportCreate) => {
+    WaitReportCreateSchema.parse(input);
+    return reportReply(id, 'Thanks — your wait is now part of the estimate, without your name on it.');
+  });
+  const waitCorrection = jest.fn(async (id: string, input: WaitCorrectionCreate) => {
+    const parsed = WaitCorrectionCreateSchema.parse(input);
+    return reportReply(id, parsed.kind === 'STOPPED' ? 'Thanks — the estimate now shows drivers say the gate is stopped.' : 'Thanks — the estimate now shows drivers say the gate is moving fast.');
+  });
+  const startTracking = jest.fn(async (input: TrackingStart): Promise<TrackingSession> => {
+    const parsed = TrackingStartSchema.parse(input); // consent: true is required, as on the server
+    const center = details[parsed.terminal_id]?.target.coords;
+    if (!center) throw new ApiError(404, { error: 'NOT_FOUND', message: 'not a terminal' });
+    session = {
+      id: `trk-${sentPoints.length + 1}`,
+      terminal_id: parsed.terminal_id,
+      state: 'ACTIVE',
+      started_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 8 * 3_600_000).toISOString(),
+      zone: { center, radius_m: 2000 },
+      message: 'Sharing your gate wait at Port Fixture Terminal until you stop it, arrive, or 20:00 UTC. Only positions within 1.2 mi (2 km) of the gate leave your phone, and only the wait time is kept.',
+    };
+    return session;
+  });
+  const currentTracking = jest.fn(async () => session);
+  const sendTrackingPoints = jest.fn(async (_id: string, points: TrackingPoint[]) => {
+    sentPoints.push(...points);
+    return { accepted: points.length, discarded: 0 };
+  });
+  const stopTracking = jest.fn(async (_id: string) => {
+    session = null;
+    return { state: 'STOPPED' as const, contributed: true, message: 'Stopped. Your wait at the gate (the time only) is now part of the estimate.' };
+  });
+
+  const facilityPreview = jest.fn(async (id: string, opts: { moveId?: string | null } = {}): Promise<DestinationPreview> => {
     const p = previews[id];
     if (!p) throw new ApiError(404, { error: 'NOT_FOUND', message: `Facility ${id} not found` });
-    return p;
+    const d = details[id];
+    if (!d) return p;
+    const moveId = opts.moveId ?? null;
+    const target = d.move_targets.find((m) => m.move_id === moveId);
+    return { ...p, target: target?.target ?? p.target, wait: d.wait, port: portMovePreview(moveId, { target_note: target?.note ?? null }, d) };
   });
   const previewImageSource = jest.fn((path: string, opts: { noStore?: boolean } = {}) => ({ uri: `http://api.test${path}`, headers: { 'x-device-id': 'dev-x' }, ...(opts.noStore ? { cache: 'reload' as const } : {}) }));
   const route = jest.fn(async (req: RouteRequest): Promise<RouteResponse> => {
@@ -198,6 +274,16 @@ export function fakeApi(initial: TruckProfile[] = []) {
   const contributionPhotoSource = jest.fn((path: string) => ({ uri: `http://api.test${path}`, headers: { 'x-device-id': 'dev-x' } }));
 
   const api: DrayVisionApi & { setDeviceId: jest.Mock; baseUrl: string; styleUrl: string } = {
+    ports,
+    terminal,
+    terminalWait,
+    gateEvent,
+    waitReport,
+    waitCorrection,
+    startTracking,
+    currentTracking,
+    sendTrackingPoints,
+    stopTracking,
     contributorStatus,
     photoPolicy,
     submitPhoto,
@@ -324,6 +410,32 @@ export function fakeApi(initial: TruckProfile[] = []) {
         return c;
       },
       all: () => contributions,
+    },
+    /** Phase 11 controls. */
+    port: {
+      ports,
+      terminal,
+      gateEvent,
+      waitReport,
+      waitCorrection,
+      startTracking,
+      currentTracking,
+      sendTrackingPoints,
+      stopTracking,
+      sentPoints,
+      setTerminals: (t: TerminalSummary[]) => {
+        terminals = t;
+      },
+      setDetail: (d: TerminalDetail) => {
+        details[d.facility_id] = d;
+        terminals = terminals.map((t) => (t.facility_id === d.facility_id ? { ...t, wait: d.wait, freshness: d.freshness } : t));
+      },
+      session: () => session,
+      /** What the server says about driver sharing (e.g. switched off until the contributor licence is in place). */
+      setSharing: (terms: typeof SHARING) => {
+        sharing = terms;
+        for (const id of Object.keys(details)) details[id] = { ...details[id]!, sharing: terms };
+      },
     },
     /** Phase 9: replace or add a facility preview the fake server returns. */
     setPreview: (p: DestinationPreview) => {

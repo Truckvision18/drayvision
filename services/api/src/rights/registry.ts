@@ -31,7 +31,7 @@ export interface RightsEntry {
   notes: string;
 }
 
-export const RIGHTS_REGISTRY_VERSION = '2026-12-06.1';
+export const RIGHTS_REGISTRY_VERSION = '2026-12-06.2';
 
 export const rightsRegistry: readonly RightsEntry[] = [
   {
@@ -197,9 +197,9 @@ export const rightsRegistry: readonly RightsEntry[] = [
   },
   {
     id: 'driver-contributions',
-    name: 'Driver-contributed reports (wait times, entrance notes, photos)',
+    name: 'Driver-contributed reports (wait times, gate taps, opt-in trip positions, entrance notes, photos)',
     provider: 'DrayVision users',
-    dataTypes: ['wait-time reports', 'entrance notes', 'photos'],
+    dataTypes: ['wait-time reports', 'gate arrived / cleared taps', 'wait corrections', 'opt-in port trip positions (zone only)', 'entrance notes', 'photos'],
     status: 'unverified',
     mayDisplay: true,
     mayCache: true,
@@ -209,7 +209,23 @@ export const rightsRegistry: readonly RightsEntry[] = [
     attribution: null,
     termsUrl: null,
     notes:
-      'Requires a contributor licence in our Terms before collection starts: until then pilot/prod refuse collection and display (451). Phase 10 built the safeguards: faces and plates are blurred before anything is public (uploads refused until a detector is chosen), all photo metadata is stripped, unblurred originals are deleted unless a documented moderation need keeps them to a deletion date, and nothing is public until a moderator or independent drivers verify it.',
+      'Requires a contributor licence in our Terms before collection starts: until then pilot/prod refuse collection and display (451). Phase 10 built the safeguards: faces and plates are blurred before anything is public (uploads refused until a detector is chosen), all photo metadata is stripped, unblurred originals are deleted unless a documented moderation need keeps them to a deletion date, and nothing is public until a moderator or independent drivers verify it. Phase 11 (port waits): reports and gate taps are kept without the account (anonymous observation, time rounded to 5 min); GPS is per-trip opt-in with explicit consent, only positions within the zone around the gate are accepted, only the computed gate wait is kept anonymously, and raw sessions / positions / unpaired taps are deleted after ports.tracking.rawRetentionDays (default 30). No individual trace is ever returned, shown to other drivers, sold, or shared with advertisers (they get aggregate port-area placement only). GPS gate times count only once ports.waits.minGpsTrips (3) trips are in the window.',
+  },
+  {
+    id: 'terminal-status-pages',
+    name: 'NY/NJ terminal operators’ own status / gate pages',
+    provider: 'Each terminal operator',
+    dataTypes: ['gate status', 'gate hours', 'advisories'],
+    status: 'unverified',
+    mayDisplay: false,
+    mayCache: false,
+    maxCacheTtlSeconds: 0,
+    mayProxy: false,
+    mayStoreDerived: false,
+    attribution: null,
+    termsUrl: null,
+    notes:
+      'LINK_ONLY. No terminal’s terms of use have been checked, so the app only links to each terminal’s own page (status_link in data/ports/terminals.json) and never shows, caches or parses its content; ports.statusProvider stays "none". Gate hours and moves in the directory are entered by a person from the terminal’s published information, with source and last-verified date. Before any terminal feed is shown in the app: get that terminal’s written permission or verified terms, record them here, and mark the entry verified.',
   },
 ];
 

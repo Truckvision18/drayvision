@@ -187,6 +187,15 @@ what the public pages say today:
     bound) is fetched only when the driver opens it on its own screen. It is never cached
     (Google's terms), so every view is metered. Daily alert: `budgets.dailyCallAlert.imagery`.
   - The aerial view is ordinary MapTiler tile traffic (raster weight 4) on the tile meter.
+- **Port intelligence** (Phase 11): no vendor is called. Wait estimates come from our own
+  database: anonymous driver observations, built when a terminal is requested. No terminal
+  status feed is integrated (`ports.statusProvider: none`), so there is no price or term to
+  verify yet. Each terminal's own page is a link out. Our own costs are database rows and
+  egress:
+  - Opt-in trip positions arrive at most one per 10 s, batched (≤ 500 per request, ≤ 5,000 per
+    session), only from inside the 2 km zone.
+  - They are deleted after `ports.tracking.rawRetentionDays` (30).
+  - Report and session endpoints have per-driver daily limits (`ports.limits`).
 - **Map tiles**: request-weighted metering per device per day (`/usage/maps`), no
   server-side cache for MapTiler, private device cache, corridor-only prefetch (when allowed),
   budget hard stop, and a config flag (`TILE_SOURCE` / `TILE_DELIVERY`) to move to self-hosted
@@ -202,4 +211,5 @@ what the public pages say today:
 | 2026-11-30 | Tollsmart trial, billing and caching terms read from developer.tollsmart.com; prices not public (console only). Toll caching follows the rights registry (Tollsmart: none). Daily toll-call alert threshold added. | build |
 | 2026-11-30 | Phase 5 restriction sources (FHWA NBI, NYC DOT Low Bridges) downloaded without charge or key. Tolls are no longer priced for routes the safety layer rejects. | build |
 | 2026-12-06 | Phase 9 imagery: Google Maps Platform pricing list (Static Street View $7.00 / 1k after 10,000 free; metadata free), Street View Static usage, billing and policies read; Mapillary API v4 docs and Terms read (no fee stated; rate limits); MapTiler Satellite Hybrid map id read. `budgets.unitCostUsd.imagery` = $0.007 (upper bound). | build |
+| 2026-12-06 | Phase 11 port intelligence: no new vendor. No terminal status feed integrated (none has verified display rights; terminals' own pages are links). Costs are our own storage and egress, bounded by per-driver limits and 30-day raw retention. | build |
 | 2026-12-02 | Phase 8 cameras: NJDOT's NJ511 page and NJ.gov Legal Statement read (no fee, ~30 s refresh, no commercial re-display grant). No camera source is fetched yet (all LINK_ONLY), so there's no upstream cost. Proxy fetches are capped at one per camera per refresh interval fleet-wide, and metered. | build |

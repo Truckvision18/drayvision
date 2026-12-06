@@ -54,7 +54,7 @@ describe('Phase 9 — address → facility → preview → navigation target', (
   it('navigation targets the VERIFIED ENTRANCE coordinates, not the street-address point', async () => {
     const { server } = await bootParked();
     await previewByAddress('1 Fixture Way', 'fac-1');
-    expect(server.facilityPreview).toHaveBeenCalledWith('fac-1');
+    expect(server.facilityPreview).toHaveBeenCalledWith('fac-1', { moveId: null });
     expect(screen.getByTestId('entrance-target-VERIFIED_ENTRANCE')).toBeTruthy();
     expect(screen.getByTestId('entrance-target-message')).toHaveTextContent('Navigation targets the verified truck entrance on Corbin St, not the street address.');
 

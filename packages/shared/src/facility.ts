@@ -193,7 +193,12 @@ export const WaitTimeObservationSchema = z.object({
   facility_id: IdSchema,
   observed_at: IsoDateTimeSchema,
   wait_minutes: z.number().int().nonnegative(),
-  source: z.enum(['DRIVER_REPORT', 'GEOFENCE_DWELL', 'TERMINAL_FEED']),
+  /**
+   * GEOFENCE_DWELL: an opt-in GPS trip (Phase 11); DRIVER_GATE_TIMES: "arrived at gate" → "cleared";
+   * DRIVER_REPORT: a driver's wait report; TERMINAL_FEED: terminal-published status.
+   * Anonymous: no account, device or session is stored with an observation.
+   */
+  source: z.enum(['DRIVER_REPORT', 'DRIVER_GATE_TIMES', 'GEOFENCE_DWELL', 'TERMINAL_FEED']),
 });
 export type WaitTimeObservation = z.infer<typeof WaitTimeObservationSchema>;
 
@@ -210,7 +215,4 @@ export const SponsoredListingSchema = z.object({
 export type SponsoredListing = z.infer<typeof SponsoredListingSchema>;
 
 export const FacilitiesResponseSchema = z.object({ facilities: z.array(FacilitySchema) });
-export const PortsResponseSchema = z.object({
-  ports: z.array(FacilitySchema.and(z.object({ latest_wait: WaitTimeObservationSchema.nullable() }))),
-});
 export const SponsoredResponseSchema = z.object({ listings: z.array(SponsoredListingSchema) });

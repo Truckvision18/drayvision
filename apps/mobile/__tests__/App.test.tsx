@@ -21,7 +21,7 @@ describe('App', () => {
     for (const [tab, id] of [
       ['navigate', 'screen-Navigate'],
       ['kbyg', 'screen-KnowBeforeYouGo'],
-      ['facilities', 'screen-Facilities'],
+      ['port', 'screen-Port'],
       ['settings', 'screen-Settings'],
       ['reports', 'reports-locked'], // hazard reports: parked only
       ['plan', 'plan-screen'],

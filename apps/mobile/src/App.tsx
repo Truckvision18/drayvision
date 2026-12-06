@@ -14,10 +14,11 @@ import {
   ProfileProvider,
   type KeyValueStore,
 } from './profiles/ProfileContext';
-import { FacilitiesScreen } from './screens/FacilitiesScreen';
 import { KnowBeforeYouGoScreen } from './screens/KnowBeforeYouGoScreen';
 import { DestinationProvider } from './preview/DestinationContext';
 import { NavigateScreen } from './screens/NavigateScreen';
+import { PortScreen } from './screens/PortScreen';
+import { PortTrackingProvider } from './port/PortTrackingContext';
 import { PlanScreen } from './screens/PlanScreen';
 import { ProfilesScreen } from './screens/ProfilesScreen';
 import { ReportsScreen } from './screens/ReportsScreen';
@@ -28,7 +29,7 @@ const TABS = [
   { key: 'plan', label: 'Plan' },
   { key: 'navigate', label: 'Navigate' },
   { key: 'kbyg', label: 'Know Before' },
-  { key: 'facilities', label: 'Facilities' },
+  { key: 'port', label: 'Port' },
   { key: 'reports', label: 'Reports' },
   { key: 'settings', label: 'Trucks' },
 ] as const;
@@ -39,7 +40,8 @@ type TabKey = (typeof TABS)[number]['key'];
  * App shell. One GPS feed (LocationProvider → also drives the parked/moving gate), the
  * account's truck profiles (ProfileProvider: server-backed, cached on device), the server's
  * tile configuration + one set of map layer toggles for every map, and one navigation state
- * (NavProvider, which always routes for the active profile).
+ * (NavProvider, which always routes for the active profile), plus the driver's opt-in port
+ * wait sharing (PortTrackingProvider, Phase 11) — one session at a time, stoppable anywhere.
  * `api` / `locationSource` / `store` are injectable for tests.
  */
 export default function App({
@@ -65,9 +67,11 @@ export default function App({
               <MapLayersProvider>
                 <TollConsentProvider api={api} store={kv}>
                   <NavProvider api={api} {...(speaker ? { speaker } : {})}>
-                    <DestinationProvider>
-                      <Shell />
-                    </DestinationProvider>
+                    <PortTrackingProvider>
+                      <DestinationProvider>
+                        <Shell />
+                      </DestinationProvider>
+                    </PortTrackingProvider>
                   </NavProvider>
                 </TollConsentProvider>
               </MapLayersProvider>
@@ -102,8 +106,8 @@ function Shell() {
         return <NavigateScreen />;
       case 'kbyg':
         return <KnowBeforeYouGoScreen />;
-      case 'facilities':
-        return <FacilitiesScreen />;
+      case 'port':
+        return <PortScreen onOpenKbyg={() => setTab('kbyg')} />;
       case 'reports':
         return <ReportsScreen />;
       case 'settings':

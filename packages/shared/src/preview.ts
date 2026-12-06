@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PortMovePreviewSchema, WaitEstimateSchema } from './port.js';
 import { IdSchema, IsoDateTimeSchema, LngLatSchema } from './geo.js';
 import { PhotoLabelSchema } from './contribution.js';
 import { EntranceReviewReasonSchema, FacilityKindSchema, FacilitySchema, NavigationTargetSchema } from './facility.js';
@@ -150,6 +151,10 @@ export const DestinationPreviewSchema = z.object({
   aerial: AerialViewSchema,
   driver_photos: DriverPhotosSchema,
   conditions: FacilityConditionsSchema,
+  /** Phase 11: the wait estimate, always with its confidence and basis (any facility with data). */
+  wait: WaitEstimateSchema.nullable().default(null),
+  /** Phase 11: the terminal and the chosen move, for a port terminal in the directory. */
+  port: PortMovePreviewSchema.nullable().default(null),
   generated_at: IsoDateTimeSchema,
 });
 export type DestinationPreview = z.infer<typeof DestinationPreviewSchema>;

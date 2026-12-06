@@ -26,6 +26,10 @@ import { FixtureDetector, PhotoPipeline, type RedactionDetector } from '../src/c
 import { ContributionService } from '../src/contributions/service.js';
 import { MemoryContributionStore } from '../src/contributions/store.js';
 import { NoPhotoZones } from '../src/contributions/zones.js';
+import { TerminalDirectory } from '../src/ports/directory.js';
+import { PortService } from '../src/ports/service.js';
+import { createTerminalStatusProvider, noTerminalStatus } from '../src/ports/status.js';
+import { MemoryPortStore } from '../src/ports/store.js';
 
 export const ACCOUNT = 'acct-test-1';
 export const OTHER_ACCOUNT = 'acct-test-2';
@@ -140,6 +144,7 @@ export function testContext(
     tiles?: TileUpstream | null;
     env?: NodeJS.ProcessEnv;
     fetchImage?: ImageFetcher;
+    /** Phase 11: anonymous wait observations already in the port store. */
     waits?: WaitTimeObservation[];
     /** Phase 10: the face / plate detector (default: a fixture that finds nothing); null = none configured. */
     detector?: RedactionDetector | null;
@@ -157,7 +162,7 @@ export function testContext(
     environment: config.environment,
     minRefreshIntervalSeconds: config.cameras.minRefreshIntervalSeconds,
   });
-  const repo = new MemoryRepository(facilities, [], opts.waits ?? []);
+  const repo = new MemoryRepository(facilities, []);
   const ctx: AppContext = {
     config,
     providers: { ...mockProviders, ...opts.providers },
@@ -195,6 +200,17 @@ export function testContext(
       images: new MemoryImageStore(),
       pipeline: new PhotoPipeline(config.contributions.photo, opts.detector === undefined ? new FixtureDetector() : opts.detector),
       zones: NoPhotoZones.load(config.contributions.noPhotoZoneFiles),
+      now: () => ctx.now(),
+    }),
+    ports: new PortService({
+      config,
+      repo,
+      store: new MemoryPortStore({ observations: opts.waits ?? [] }),
+      directory: TerminalDirectory.load(config.ports.directoryFiles),
+      cameras: { near: (point, radiusM, baseUrl) => ctx.cameras.near(point, radiusM, baseUrl) },
+      // Like the camera registry: a simulated pilot / prod gets what a real one has — no status feed.
+      status: devLike ? createTerminalStatusProvider(config) : noTerminalStatus,
+      cache,
       now: () => ctx.now(),
     }),
     env: opts.env ?? {},

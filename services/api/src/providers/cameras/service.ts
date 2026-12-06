@@ -9,6 +9,7 @@ import {
   type CameraOnRoute,
   type CameraStill,
   type LineCoordinates,
+  type LngLat,
   type TrafficItem,
 } from '@drayvision/shared';
 import type { AppConfig } from '../../../config/index.js';
@@ -164,6 +165,17 @@ export class CameraService {
       distance_along_route_m: Math.round(h.along),
       offset_m: Math.round(h.offset),
     }));
+  }
+
+  /** Cameras within `radiusM` of a point (Phase 11: a terminal's gate / port approach), nearest first. */
+  async near(point: LngLat, radiusM: number, baseUrl: string): Promise<Array<{ camera: Camera; distance_m: number }>> {
+    const hits = servableCameras(this.deps.registry, this.policy)
+      .map((d) => ({ d, dist: haversineM(point, d.entry.location) }))
+      .filter((h) => h.dist <= radiusM)
+      .sort((a, b) => a.dist - b.dist || a.d.entry.camera_id.localeCompare(b.d.entry.camera_id));
+    if (hits.length === 0) return [];
+    const items = await this.trafficItems();
+    return hits.slice(0, this.cfg.maxCorridorResults).map((h) => ({ camera: this.toView(h.d, baseUrl, items), distance_m: Math.round(h.dist) }));
   }
 
   private async trafficItems(): Promise<TrafficItem[]> {

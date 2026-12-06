@@ -1,4 +1,24 @@
 import {
+  CurrentTrackingSchema,
+  PortReportResultSchema,
+  PortsResponseSchema,
+  TerminalDetailSchema,
+  TrackingPointsAckSchema,
+  TrackingSessionSchema,
+  TrackingStopResultSchema,
+  WaitEstimateSchema,
+  type GateEventCreate,
+  type PortReportResult,
+  type PortsResponse,
+  type TerminalDetail,
+  type TrackingPoint,
+  type TrackingPointsAck,
+  type TrackingSession,
+  type TrackingStart,
+  type TrackingStopResult,
+  type WaitCorrectionCreate,
+  type WaitEstimate,
+  type WaitReportCreate,
   ContributionListSchema,
   ContributionSchema,
   ContributorStatusSchema,
@@ -139,7 +159,8 @@ export interface TollsApi {
  */
 export interface PreviewApi {
   resolveDestination(q: string): Promise<DestinationResolveResponse>;
-  facilityPreview(facilityId: string): Promise<DestinationPreview>;
+  /** `moveId` (Phase 11): Know Before You Go for one move at a port terminal — targets the move's verified gate. */
+  facilityPreview(facilityId: string, opts?: { moveId?: string | null }): Promise<DestinationPreview>;
   /** Image source for a preview image path from our API. `noStore`: never cache (Google content). */
   previewImageSource(imagePath: string, opts?: { noStore?: boolean }): { uri: string; headers: Record<string, string>; cache?: 'reload' };
 }
@@ -164,7 +185,26 @@ export interface ContributionsApi {
   contributionPhotoSource(imagePath: string): { uri: string; headers: Record<string, string> };
 }
 
-export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi & CamerasApi & PreviewApi & ContributionsApi;
+/**
+ * NY/NJ port intelligence (Phase 11): the terminal directory, wait estimates (always with their
+ * confidence and basis), gate reports from a PARKED truck, and opt-in trip sharing. Positions are
+ * sent only inside the active session's zone, only after the driver's explicit opt-in.
+ */
+export interface PortsApi {
+  ports(): Promise<PortsResponse>;
+  terminal(terminalId: string): Promise<TerminalDetail>;
+  terminalWait(terminalId: string): Promise<WaitEstimate>;
+  gateEvent(terminalId: string, input: GateEventCreate): Promise<PortReportResult>;
+  waitReport(terminalId: string, input: WaitReportCreate): Promise<PortReportResult>;
+  waitCorrection(terminalId: string, input: WaitCorrectionCreate): Promise<PortReportResult>;
+  /** Opt in for THIS trip: `consent: true` is the driver's explicit choice and travels with the request. */
+  startTracking(input: TrackingStart): Promise<TrackingSession>;
+  currentTracking(): Promise<TrackingSession | null>;
+  sendTrackingPoints(sessionId: string, points: TrackingPoint[]): Promise<TrackingPointsAck>;
+  stopTracking(sessionId: string): Promise<TrackingStopResult>;
+}
+
+export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi & CamerasApi & PreviewApi & ContributionsApi & PortsApi;
 
 export class ApiClient implements DrayVisionApi {
   constructor(
@@ -309,8 +349,9 @@ export class ApiClient implements DrayVisionApi {
     return this.request(DestinationResolveResponseSchema, `/destinations/resolve?q=${encodeURIComponent(q)}`);
   }
 
-  facilityPreview(facilityId: string): Promise<DestinationPreview> {
-    return this.request(DestinationPreviewSchema, `/facilities/${encodeURIComponent(facilityId)}/preview`);
+  facilityPreview(facilityId: string, opts: { moveId?: string | null } = {}): Promise<DestinationPreview> {
+    const move = opts.moveId ? `?move=${encodeURIComponent(opts.moveId)}` : '';
+    return this.request(DestinationPreviewSchema, `/facilities/${encodeURIComponent(facilityId)}/preview${move}`);
   }
 
   previewImageSource(imagePath: string, opts: { noStore?: boolean } = {}): { uri: string; headers: Record<string, string>; cache?: 'reload' } {
@@ -363,6 +404,47 @@ export class ApiClient implements DrayVisionApi {
   contributionPhotoSource(imagePath: string): { uri: string; headers: Record<string, string> } {
     if (!/^\/contributions\/[A-Za-z0-9_.-]+\/photo$/.test(imagePath)) throw new Error('contribution photos come only from our API');
     return { uri: `${this.baseUrl}${imagePath}`, headers: this.identityHeaders() };
+  }
+
+  // ---- ports (Phase 11) ---------------------------------------------------------------------
+  ports(): Promise<PortsResponse> {
+    return this.request(PortsResponseSchema, '/ports');
+  }
+
+  terminal(terminalId: string): Promise<TerminalDetail> {
+    return this.request(TerminalDetailSchema, `/ports/terminals/${encodeURIComponent(terminalId)}`);
+  }
+
+  terminalWait(terminalId: string): Promise<WaitEstimate> {
+    return this.request(WaitEstimateSchema, `/ports/terminals/${encodeURIComponent(terminalId)}/wait`);
+  }
+
+  gateEvent(terminalId: string, input: GateEventCreate): Promise<PortReportResult> {
+    return this.request(PortReportResultSchema, `/ports/terminals/${encodeURIComponent(terminalId)}/gate-events`, { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  waitReport(terminalId: string, input: WaitReportCreate): Promise<PortReportResult> {
+    return this.request(PortReportResultSchema, `/ports/terminals/${encodeURIComponent(terminalId)}/wait-reports`, { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  waitCorrection(terminalId: string, input: WaitCorrectionCreate): Promise<PortReportResult> {
+    return this.request(PortReportResultSchema, `/ports/terminals/${encodeURIComponent(terminalId)}/wait-corrections`, { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  startTracking(input: TrackingStart): Promise<TrackingSession> {
+    return this.request(TrackingSessionSchema, '/port-tracking/sessions', { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  async currentTracking(): Promise<TrackingSession | null> {
+    return (await this.request(CurrentTrackingSchema, '/port-tracking/sessions/current')).session;
+  }
+
+  sendTrackingPoints(sessionId: string, points: TrackingPoint[]): Promise<TrackingPointsAck> {
+    return this.request(TrackingPointsAckSchema, `/port-tracking/sessions/${encodeURIComponent(sessionId)}/points`, { method: 'POST', body: JSON.stringify({ points }) });
+  }
+
+  stopTracking(sessionId: string): Promise<TrackingStopResult> {
+    return this.request(TrackingStopResultSchema, `/port-tracking/sessions/${encodeURIComponent(sessionId)}/stop`, { method: 'POST', body: '{}' });
   }
 
   async sponsored(b: BBox): Promise<SponsoredListing[]> {

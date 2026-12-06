@@ -12,7 +12,8 @@ import {
   type Route,
   type RouteResponse,
   type SafetyStatus,
-  type TruckProfile, type DestinationPreview, type Facility, type StreetImage, navigationTarget } from '@drayvision/shared';
+  type TruckProfile, type DestinationPreview, type Facility, type StreetImage, navigationTarget,
+  type PortMovePreview, type PortSharingTerms, type TerminalDetail, type TerminalMove, type TerminalSummary, type WaitEstimate } from '@drayvision/shared';
 
 /** A complete 40' container rig, as the server would return it. Validated against the shared schema. */
 export function profile(over: Partial<TruckProfile> = {}): TruckProfile {
@@ -281,9 +282,104 @@ export function destinationPreview(over: Partial<DestinationPreview> = {}): Dest
       max_age_s: 21_600,
       message: null,
     },
+    wait: null,
+    port: null,
     generated_at: '2026-11-06T13:00:00.000Z',
     ...over,
   };
+}
+
+// ---- Phase 11: NY/NJ port terminals --------------------------------------------------------
+
+export const TERMINAL_MOVES: TerminalMove[] = [
+  {
+    id: 'import-pickup',
+    direction: 'PICKUP',
+    load: 'LOADED',
+    label: 'Import pickup (loaded)',
+    entrance_id: null,
+    process: 'Appointment required. Have the container number and pickup number ready at the gate.',
+    appointment_required: true,
+  },
+  { id: 'empty-return', direction: 'DROPOFF', load: 'EMPTY', label: 'Empty return', entrance_id: null, process: null, appointment_required: false },
+];
+
+/** A wait estimate as the server builds it: never a number without its confidence and basis. */
+export function waitEstimate(confidence: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW', over: Partial<Extract<WaitEstimate, { status: 'ESTIMATE' }>> = {}): WaitEstimate {
+  const base: Extract<WaitEstimate, { status: 'ESTIMATE' }> = {
+    status: 'ESTIMATE',
+    facility_id: 'fac-1',
+    minutes: confidence === 'HIGH' ? { typical: 35, low: 30, high: 45 } : { typical: 30, low: 30, high: 50 },
+    confidence,
+    basis: {
+      gps_trips: confidence === 'HIGH' ? 12 : 0,
+      driver_gate_times: 0,
+      driver_reports: confidence === 'HIGH' ? 0 : 2,
+      terminal_status: false,
+      corrections: { moving_fast: 0, stopped: 0 },
+      newest_at: '2026-11-06T11:15:00.000Z',
+      oldest_at: '2026-11-06T10:40:00.000Z',
+      window_minutes: 120,
+      stale: false,
+    },
+    basis_text:
+      confidence === 'HIGH'
+        ? 'From 12 DrayVision trips in the last 2 h, newest 5 min ago.'
+        : 'Only 2 driver reports in the last 2 h, newest 45 min ago — too few for a confident estimate, low confidence.',
+    corrections_text: null,
+    terminal_status: null,
+    as_of: '2026-11-06T12:00:00.000Z',
+  };
+  return { ...base, ...over };
+}
+
+export const noWaitData: WaitEstimate = { status: 'NO_DATA', facility_id: 'fac-1', message: 'No data — we won’t guess.', corrections_text: null, terminal_status: null, as_of: '2026-11-06T12:00:00.000Z' };
+
+export function terminalSummary(over: Partial<TerminalSummary> = {}): TerminalSummary {
+  const f = previewFacility();
+  return {
+    facility_id: f.id,
+    name: f.name,
+    port_area: 'PORT_NEWARK',
+    operator: 'Fixture Terminal Operator',
+    street_address: f.street_address,
+    target: navigationTarget(f),
+    moves: TERMINAL_MOVES,
+    freshness: {
+      state: 'CURRENT',
+      last_verified_at: '2026-11-01T00:00:00.000Z',
+      source: 'Fixture terminal’s published gate page',
+      source_url: 'https://status.fixture.test/fac-1/gates',
+      message: 'Terminal info verified 2026-11-01 from Fixture terminal’s published gate page.',
+    },
+    wait: waitEstimate('LOW'),
+    ...over,
+  };
+}
+
+export const SHARING: PortSharingTerms = { enabled: true, zone_radius_m: 2000, max_session_hours: 8, raw_retention_days: 30, message: null };
+
+export function terminalDetail(over: Partial<TerminalDetail> = {}): TerminalDetail {
+  const s = terminalSummary();
+  return {
+    ...s,
+    gate_hours: [
+      { days: ['MON', 'TUE', 'WED', 'THU', 'FRI'], open: '06:00', close: '18:00', note: null },
+      { days: ['SAT'], open: '07:00', close: '12:00', note: 'Empty returns only' },
+    ],
+    gate_info: 'TWIC card required at the in-gate.',
+    status_link: { url: 'https://status.fixture.test/fac-1', label: 'Fixture terminal gate status' },
+    cameras: [],
+    move_targets: TERMINAL_MOVES.map((m) => ({ move_id: m.id, target: s.target, note: null })),
+    sharing: SHARING,
+    ...over,
+  };
+}
+
+/** The port block of a Know Before You Go preview for a terminal + move (as the server builds it from the terminal's detail). */
+export function portMovePreview(moveId: string | null, over: Partial<PortMovePreview> = {}, detail: TerminalDetail = terminalDetail()): PortMovePreview {
+  const { cameras: _c, move_targets: _m, wait: _w, target: _t, sharing, ...terminal } = detail;
+  return { terminal, sharing, move: detail.moves.find((m) => m.id === moveId) ?? null, target_note: null, ...over };
 }
 
 /** A warehouse whose only entrance is UNVERIFIED: navigation goes to its address point, said plainly. */

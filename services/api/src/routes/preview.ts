@@ -19,12 +19,11 @@ import { StreetLevelImagery } from '../providers/imagery/service.js';
 import { aerialAttribution, aerialStyleUrl } from '../tiles/service.js';
 import { BadRequestError } from './schemas.js';
 
-const WAIT_SOURCE_LABEL = { DRIVER_REPORT: 'Driver report', GEOFENCE_DWELL: 'Aggregated driver GPS', TERMINAL_FEED: 'Terminal feed' } as const;
-
 /**
  * Destination Preview & Know Before You Go (Phase 9):
  *  GET /destinations/resolve?q=        typed address / name → facilities in our directory
- *  GET /facilities/:id/preview         entrance + navigation target, street-level, aerial, driver photos, notes, conditions
+ *  GET /facilities/:id/preview[?move=] entrance + navigation target, street-level, aerial, driver photos, notes, conditions;
+ *                                      for a port terminal (Phase 11) also the terminal as published, the move and the wait estimate
  *  GET /imagery/street/:provider/:id   image bytes (devices never call an imagery provider)
  */
 export function registerPreviewRoutes(app: FastifyInstance, ctx: AppContext): void {
@@ -44,26 +43,13 @@ export function registerPreviewRoutes(app: FastifyInstance, ctx: AppContext): vo
   });
 
   /**
-   * Wait observations (within preview.conditionsMaxAgeSeconds), live driver condition reports (each
-   * expires on its own) and open entrance disputes — each with its age and validation state.
+   * Live driver condition reports (each expires on its own) and open entrance disputes — each with
+   * its age and validation state. Gate waits are not conditions any more: a terminal's wait is an
+   * estimate with its confidence and basis (Phase 11, `wait`).
    */
-  async function conditionsFor(facility: Facility, latest: Awaited<ReturnType<typeof repo.latestWaitTimes>>): Promise<FacilityConditions> {
+  async function conditionsFor(facility: Facility): Promise<FacilityConditions> {
     const maxAge = config.preview.conditionsMaxAgeSeconds;
     const now = ctx.now().getTime();
-    const waits: FacilityCondition[] = latest
-      .filter((w) => w.facility_id === facility.id)
-      .map((w) => ({ w, age: Math.max(0, Math.round((now - Date.parse(w.observed_at)) / 1000)) }))
-      .filter(({ age }) => age <= maxAge)
-      .map(({ w, age }) => ({
-        id: `wait:${w.facility_id}:${w.observed_at}`,
-        kind: 'WAIT' as const,
-        summary: `About ${w.wait_minutes} min wait`,
-        reported_at: w.observed_at,
-        age_s: age,
-        validation: w.source === 'TERMINAL_FEED' ? ('CONFIRMED' as const) : ('UNVALIDATED' as const),
-        source: WAIT_SOURCE_LABEL[w.source],
-        expires_at: null,
-      }));
     const disputes: FacilityCondition[] = ctx.contributions.entranceDisputes(facility).map((d) => ({
       id: `dispute:${d.entrance_id}`,
       kind: 'ENTRANCE_CHANGE',
@@ -74,16 +60,19 @@ export function registerPreviewRoutes(app: FastifyInstance, ctx: AppContext): vo
       source: 'Driver report',
       expires_at: null,
     }));
-    const reports = [...disputes, ...(await ctx.contributions.facilityConditions(facility.id)), ...waits];
+    const reports = [...disputes, ...(await ctx.contributions.facilityConditions(facility.id))];
     return reports.length > 0
       ? { status: 'OK', reports, max_age_s: maxAge, message: null }
       : { status: 'NO_DATA', reports: [], max_age_s: maxAge, message: NO_DATA_WONT_GUESS };
   }
 
-  app.get<{ Params: { id: string } }>('/facilities/:id/preview', async (req): Promise<DestinationPreview> => {
+  app.get<{ Params: { id: string }; Querystring: { move?: string } }>('/facilities/:id/preview', async (req): Promise<DestinationPreview> => {
     const facility = await repo.facility(req.params.id);
     if (!facility) throw new NotFoundError(`Facility ${req.params.id} not found`);
-    const target = navigationTarget(facility);
+    const moveId = req.query.move === undefined || req.query.move === '' ? null : req.query.move;
+    // Phase 11: for a terminal + move, navigation targets the MOVE's verified gate (else the terminal's).
+    const port = await ctx.ports.movePreview(facility, moveId);
+    const target = port?.target ?? navigationTarget(facility);
     // Imagery looks at where the truck is going: the verified entrance, else the address point.
     const focus = target.coords ?? facility.address_location ?? primaryEntrance(facility)?.coords ?? null;
 
@@ -109,7 +98,9 @@ export function registerPreviewRoutes(app: FastifyInstance, ctx: AppContext): vo
       aerial,
       // Phase 10: verified driver photos (blurred, metadata-free), each with capture + last-confirmed dates.
       driver_photos: await ctx.contributions.facilityPhotos(facility.id),
-      conditions: await conditionsFor(facility, await repo.latestWaitTimes([facility.id])),
+      conditions: await conditionsFor(facility),
+      wait: port?.wait ?? null,
+      port: port?.port ?? null,
       generated_at: ctx.now().toISOString(),
     };
     return DestinationPreviewSchema.parse(preview);

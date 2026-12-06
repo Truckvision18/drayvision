@@ -25,6 +25,10 @@ import { createDetector, PhotoPipeline } from './contributions/pipeline.js';
 import { ContributionService } from './contributions/service.js';
 import { MemoryContributionStore, PgContributionStore } from './contributions/store.js';
 import { NoPhotoZones } from './contributions/zones.js';
+import { TerminalDirectory } from './ports/directory.js';
+import { PortService } from './ports/service.js';
+import { createTerminalStatusProvider } from './ports/status.js';
+import { MemoryPortStore, PgPortStore } from './ports/store.js';
 
 export class MissingEnvError extends Error {
   constructor(readonly missing: string[], env: string) {
@@ -74,6 +78,18 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
     zones: NoPhotoZones.load(config.contributions.noPhotoZoneFiles),
     now,
   });
+  const cameras = new CameraService({ config, registry: cameraRegistry, cache, meter, traffic, fetchImage: nodeImageFetcher, now });
+  // An invalid terminal directory, or the mock status feed outside dev/test, stops the boot.
+  const ports = new PortService({
+    config,
+    repo,
+    store: pool ? new PgPortStore(pool) : new MemoryPortStore(),
+    directory: TerminalDirectory.load(config.ports.directoryFiles),
+    cameras,
+    status: createTerminalStatusProvider(config),
+    cache,
+    now,
+  });
 
   return {
     config,
@@ -87,8 +103,9 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
     validations: pool ? new PgValidationLog(pool) : new MemoryValidationLog(),
     hazardReports: pool ? new PgHazardReports(pool) : new MemoryHazardReports(),
     traffic,
-    cameras: new CameraService({ config, registry: cameraRegistry, cache, meter, traffic, fetchImage: nodeImageFetcher, now }),
+    cameras,
     contributions,
+    ports,
     env,
     data,
     build: { version: readVersion(), gitSha: env.GIT_SHA ?? 'dev' },

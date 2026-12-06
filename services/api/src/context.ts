@@ -12,6 +12,7 @@ import type { HazardReportStore } from './reports/repo.js';
 import type { TrafficService } from './providers/traffic/service.js';
 import type { CameraService } from './providers/cameras/service.js';
 import type { ContributionService } from './contributions/service.js';
+import type { PortService } from './ports/service.js';
 
 /** Everything a route handler needs. Built once at boot; fully injectable for tests. */
 export interface AppContext {
@@ -37,6 +38,8 @@ export interface AppContext {
   cameras: CameraService;
   /** Driver contributions, the photo pipeline, validations and moderation (Phase 10). */
   contributions: ContributionService;
+  /** NY/NJ terminal directory, wait estimates and opt-in trip sharing (Phase 11). */
+  ports: PortService;
   /** Process environment (tile config reads deployment flags / keys from it). */
   env: NodeJS.ProcessEnv;
   build: { version: string; gitSha: string };

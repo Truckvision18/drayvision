@@ -1,4 +1,4 @@
-import { FacilitySchema, type Facility, type FacilityNote, type SponsoredListing, type TruckEntrance, type WaitTimeObservation } from '@drayvision/shared';
+import { FacilitySchema, type Facility, type FacilityNote, type SponsoredListing, type TruckEntrance } from '@drayvision/shared';
 import { NotFoundError } from '../errors.js';
 import type { BBox } from '../providers/types.js';
 
@@ -7,7 +7,6 @@ export interface Repository {
   facilities(bbox: BBox | null): Promise<Facility[]>;
   facility(id: string): Promise<Facility | null>;
   sponsored(bbox: BBox | null, at: Date): Promise<SponsoredListing[]>;
-  latestWaitTimes(facilityIds: string[]): Promise<WaitTimeObservation[]>;
   /**
    * Phase 10: change a facility's truck entrances atomically (verified pins, disputes, decay,
    * retirement). `fn` gets the current list and returns the whole new list; the result must pass
@@ -31,7 +30,6 @@ export class MemoryRepository implements Repository {
   constructor(
     seedFacilities: Facility[],
     private readonly seedSponsored: SponsoredListing[] = [],
-    private readonly seedWaits: WaitTimeObservation[] = [],
   ) {
     this.byId = new Map(seedFacilities.map((f) => [f.id, f]));
   }
@@ -63,15 +61,6 @@ export class MemoryRepository implements Repository {
   async sponsored(bbox: BBox | null, at: Date): Promise<SponsoredListing[]> {
     const t = at.toISOString();
     return this.seedSponsored.filter((s) => s.active_from <= t && s.active_to > t && inBBox(s.location.lng, s.location.lat, bbox));
-  }
-
-  async latestWaitTimes(ids: string[]): Promise<WaitTimeObservation[]> {
-    return ids.flatMap((id) =>
-      this.seedWaits
-        .filter((w) => w.facility_id === id)
-        .sort((a, b) => b.observed_at.localeCompare(a.observed_at))
-        .slice(0, 1),
-    );
   }
 
   async ping(): Promise<boolean> {

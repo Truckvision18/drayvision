@@ -10,6 +10,7 @@ import { MapView } from '../map/MapView';
 import { formatClock, formatDistance, formatDuration } from '../navigation/format';
 import { useNav } from '../navigation/NavContext';
 import { activeRoute } from '../navigation/navState';
+import { usePortTracking } from '../port/PortTrackingContext';
 import { colors, space, touch } from '../theme';
 
 /**
@@ -20,6 +21,7 @@ import { colors, space, touch } from '../theme';
  */
 export function NavigateScreen() {
   const { state, dispatch, voice, trafficAhead } = useNav();
+  const tracking = usePortTracking();
   const [showSteps, setShowSteps] = useState(false);
   const [muted, setMuted] = useState(voice.isMuted);
   const route = activeRoute(state);
@@ -103,6 +105,13 @@ export function NavigateScreen() {
         />
       ) : null}
 
+      {tracking.session ? (
+        // Gate-wait sharing is on for this trip (Phase 11): say so, and stopping is one tap — while driving too.
+        <Pressable accessibilityRole="button" onPress={() => void tracking.stop('driver')} disabled={tracking.busy} style={styles.sharing} testID="nav-tracking-stop">
+          <Text style={styles.sharingText}>Sharing gate wait · Stop</Text>
+        </Pressable>
+      ) : null}
+
       {showSteps ? (
         <FlatList
           style={styles.steps}
@@ -171,6 +180,8 @@ function Step({ maneuver, distanceM, first }: { maneuver: Maneuver; distanceM: n
 }
 
 const styles = StyleSheet.create({
+  sharing: { minHeight: touch.minTarget, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surface, borderBottomWidth: 2, borderBottomColor: colors.accent },
+  sharingText: { color: colors.text, fontSize: 16, fontWeight: '700' },
   fill: { flex: 1, backgroundColor: colors.bg },
   empty: { flex: 1, backgroundColor: colors.bg, padding: space.lg, justifyContent: 'center' },
   muted: { color: colors.muted, fontSize: 13 },
