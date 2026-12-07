@@ -1,4 +1,4 @@
-import { FacilitySchema, type Facility, type FacilityNote, type SponsoredListing, type TruckEntrance } from '@drayvision/shared';
+import { FacilitySchema, type Facility, type FacilityNote, type TruckEntrance } from '@drayvision/shared';
 import { NotFoundError } from '../errors.js';
 import type { BBox } from '../providers/types.js';
 
@@ -6,7 +6,6 @@ export interface Repository {
   /** Facilities with at least one truck entrance inside the bbox (all facilities when null). */
   facilities(bbox: BBox | null): Promise<Facility[]>;
   facility(id: string): Promise<Facility | null>;
-  sponsored(bbox: BBox | null, at: Date): Promise<SponsoredListing[]>;
   /**
    * Phase 10: change a facility's truck entrances atomically (verified pins, disputes, decay,
    * retirement). `fn` gets the current list and returns the whole new list; the result must pass
@@ -27,10 +26,7 @@ export class MemoryRepository implements Repository {
   /** Facilities by id, in seed order; Phase 10 writes replace entries (the seed array is never mutated). */
   private readonly byId: Map<string, Facility>;
 
-  constructor(
-    seedFacilities: Facility[],
-    private readonly seedSponsored: SponsoredListing[] = [],
-  ) {
+  constructor(seedFacilities: Facility[]) {
     this.byId = new Map(seedFacilities.map((f) => [f.id, f]));
   }
 
@@ -56,11 +52,6 @@ export class MemoryRepository implements Repository {
     const next = FacilitySchema.parse({ ...cur, notes: [...cur.notes, note] });
     this.byId.set(facilityId, next);
     return next;
-  }
-
-  async sponsored(bbox: BBox | null, at: Date): Promise<SponsoredListing[]> {
-    const t = at.toISOString();
-    return this.seedSponsored.filter((s) => s.active_from <= t && s.active_to > t && inBBox(s.location.lng, s.location.lat, bbox));
   }
 
   async ping(): Promise<boolean> {

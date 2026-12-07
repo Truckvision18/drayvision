@@ -22,19 +22,23 @@ import { PortTrackingProvider } from './port/PortTrackingContext';
 import { PlanScreen } from './screens/PlanScreen';
 import { ProfilesScreen } from './screens/ProfilesScreen';
 import { ReportsScreen } from './screens/ReportsScreen';
+import { StopsScreen, type StopsPreset } from './screens/StopsScreen';
+import { useProfiles } from './profiles/ProfileContext';
 import { TollConsentProvider } from './tolls/TollConsentContext';
-import { colors, touch } from './theme';
+import { colors, space, touch } from './theme';
 
 const TABS = [
-  { key: 'plan', label: 'Plan' },
+  { key: 'plan', label: 'Map' },
   { key: 'navigate', label: 'Navigate' },
-  { key: 'kbyg', label: 'Know Before' },
-  { key: 'port', label: 'Port' },
+  { key: 'kbyg', label: 'Before You Go' },
+  { key: 'port', label: 'Ports' },
+  { key: 'stops', label: 'Stops' },
   { key: 'reports', label: 'Reports' },
-  { key: 'settings', label: 'Trucks' },
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];
+/** Tabs, plus the truck profiles (opened from the "My Truck" chip in the header). */
+type ScreenKey = TabKey | 'settings';
 
 /**
  * App shell. One GPS feed (LocationProvider → also drives the parked/moving gate), the
@@ -85,11 +89,14 @@ export default function App({
 
 /**
  * Minimal tab shell — deliberately no navigation library yet, to keep native deps small.
- * Starting a trip jumps to Navigate.
+ * Starting a trip jumps to Navigate. The header's "My Truck" chip opens the truck profiles.
  */
 function Shell() {
-  const [tab, setTab] = useState<TabKey>('plan');
+  const [tab, setTab] = useState<ScreenKey>('plan');
+  // "Breakdown help" (Reports) opens Stops on repair / tire services, in the BREAKDOWN context.
+  const [stopsPreset, setStopsPreset] = useState<StopsPreset | null>(null);
   const { state } = useNav();
+  const { active } = useProfiles();
   useEffect(() => {
     if (state.phase === 'navigating') setTab('navigate');
   }, [state.phase]);
@@ -108,8 +115,17 @@ function Shell() {
         return <KnowBeforeYouGoScreen />;
       case 'port':
         return <PortScreen onOpenKbyg={() => setTab('kbyg')} />;
+      case 'stops':
+        return <StopsScreen preset={stopsPreset} onShowPlan={() => setTab('plan')} />;
       case 'reports':
-        return <ReportsScreen />;
+        return (
+          <ReportsScreen
+            onBreakdownHelp={() => {
+              setStopsPreset((p) => ({ kind: 'REPAIR', context: 'BREAKDOWN', nonce: (p?.nonce ?? 0) + 1 }));
+              setTab('stops');
+            }}
+          />
+        );
       case 'settings':
         return <ProfilesScreen />;
     }
@@ -118,6 +134,21 @@ function Shell() {
     <>
       <StatusBar barStyle="light-content" />
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+        {driving ? null : (
+          <View style={styles.header} testID="app-header">
+            <Text style={styles.brand}>DrayVision</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={active ? `My Truck: ${active.name}` : 'My Truck: no truck profile yet'}
+              accessibilityState={{ selected: tab === 'settings' }}
+              onPress={() => setTab('settings')}
+              style={[styles.truckChip, tab === 'settings' && styles.truckChipActive]}
+              testID="my-truck-chip"
+            >
+              <Text style={styles.truckChipText}>My Truck</Text>
+            </Pressable>
+          </View>
+        )}
         <View style={styles.body}>{screen}</View>
         {driving ? null : (
           <View style={styles.tabs} accessibilityRole="tablist">
@@ -132,6 +163,7 @@ function Shell() {
               >
                 <Text
                   style={[styles.tabText, tab === t.key && styles.tabActive]}
+                  numberOfLines={2}
                 >
                   {t.label}
                 </Text>
@@ -154,6 +186,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabText: { color: colors.muted, fontSize: 13, fontWeight: '600' },
+  tabText: { color: colors.muted, fontSize: 13, fontWeight: '600', textAlign: 'center' },
   tabActive: { color: colors.accent },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    backgroundColor: colors.bg,
+  },
+  brand: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  truckChip: {
+    minHeight: 44,
+    paddingHorizontal: space.md,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: colors.muted,
+    backgroundColor: colors.surface,
+    justifyContent: 'center',
+  },
+  truckChipActive: { borderColor: colors.accent },
+  truckChipText: { color: colors.text, fontSize: 15, fontWeight: '700' },
 });

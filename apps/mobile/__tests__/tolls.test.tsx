@@ -50,7 +50,7 @@ describe('toll estimates are opt-in (provider terms: disclose + let drivers opt 
   it('the setting can be turned off on the Trucks tab', async () => {
     const { gps, server } = await boot({ store: await granted() });
     await gps.park();
-    fireEvent.press(screen.getByTestId('tab-settings'));
+    fireEvent.press(screen.getByTestId('my-truck-chip'));
     fireEvent.press(await screen.findByTestId('toll-setting-off'));
     fireEvent.press(screen.getByTestId('tab-plan'));
     await planTo(gps);

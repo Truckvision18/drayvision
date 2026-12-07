@@ -22,13 +22,16 @@ describe('App', () => {
       ['navigate', 'screen-Navigate'],
       ['kbyg', 'screen-KnowBeforeYouGo'],
       ['port', 'screen-Port'],
-      ['settings', 'screen-Settings'],
+      ['stops', 'screen-Stops'],
       ['reports', 'reports-locked'], // hazard reports: parked only
       ['plan', 'plan-screen'],
     ] as const) {
       fireEvent.press(screen.getByTestId(`tab-${tab}`));
       expect(screen.getByTestId(id)).toBeTruthy();
     }
+    // Truck profiles open from the header's "My Truck" chip.
+    fireEvent.press(screen.getByTestId('my-truck-chip'));
+    expect(screen.getByTestId('screen-Settings')).toBeTruthy();
   });
 
   it('plans for the active profile, previews, starts, guides turn-by-turn and arrives', async () => {
@@ -51,7 +54,7 @@ describe('App', () => {
     await gps.push(0.01, 0.01);
     expect(screen.getByTestId('arrived-banner')).toBeTruthy();
     fireEvent.press(screen.getByTestId('end-trip'));
-    expect(screen.getByText('No active trip — plan one on the Plan tab.')).toBeTruthy();
+    expect(screen.getByText('No active trip — plan one on the Map tab.')).toBeTruthy();
   });
 
   it('reroutes from the current position when the driver leaves the route', async () => {
@@ -104,7 +107,7 @@ describe('truck profile rules in the app', () => {
   it('completing the profile in the editor (while parked) unblocks routing at the new version', async () => {
     const { gps, server } = await boot({ profiles: [profile({ height_m: null, weight_kg: null })] });
     await gps.park();
-    fireEvent.press(screen.getByTestId('tab-settings'));
+    fireEvent.press(screen.getByTestId('my-truck-chip'));
     fireEvent.press(screen.getByTestId('edit-truck-1'));
     fireEvent.changeText(screen.getByTestId('field-height-ft'), '13');
     fireEvent.changeText(screen.getByTestId('field-height-in'), '6');
@@ -127,7 +130,7 @@ describe('truck profile rules in the app', () => {
 
   it('the editor is locked while the truck is not confirmed parked', async () => {
     await boot();
-    fireEvent.press(screen.getByTestId('tab-settings'));
+    fireEvent.press(screen.getByTestId('my-truck-chip'));
     fireEvent.press(screen.getByTestId('edit-truck-1'));
     expect(screen.getByTestId('editor-locked')).toBeTruthy();
     expect(screen.queryByTestId('field-height-ft')).toBeNull();
@@ -144,7 +147,7 @@ describe('truck profile rules in the app', () => {
 
     // Edit the truck (parked) → version 2.
     await gps.park();
-    fireEvent.press(screen.getByTestId('tab-settings'));
+    fireEvent.press(screen.getByTestId('my-truck-chip'));
     fireEvent.press(screen.getByTestId('edit-truck-1'));
     fireEvent.changeText(screen.getByTestId('field-height-in'), '11');
     fireEvent.press(screen.getByTestId('save-profile'));
@@ -189,7 +192,7 @@ describe('truck profile rules in the app', () => {
   it('a stale edit (another device saved first) is refused with a clear message, not overwritten', async () => {
     const { gps, server } = await boot();
     await gps.park();
-    fireEvent.press(screen.getByTestId('tab-settings'));
+    fireEvent.press(screen.getByTestId('my-truck-chip'));
     fireEvent.press(screen.getByTestId('edit-truck-1'));
     server.editElsewhere('truck-1', { axle_count: 6 });
     fireEvent.changeText(screen.getByTestId('field-axles'), '4');
@@ -202,7 +205,7 @@ describe('truck profile rules in the app', () => {
     const { gps, server } = await boot({ profiles: [profile(), profile({ id: 'truck-2', name: 'Day cab', is_default: false, height_m: 3.9 })] });
     await planTo(gps);
     await waitFor(() => screen.getByTestId('route-card-route-1'));
-    fireEvent.press(screen.getByTestId('tab-settings'));
+    fireEvent.press(screen.getByTestId('my-truck-chip'));
     fireEvent.press(screen.getByTestId('activate-truck-2'));
     fireEvent.press(screen.getByTestId('tab-plan'));
     await waitFor(() => expect(server.route).toHaveBeenCalledTimes(2));

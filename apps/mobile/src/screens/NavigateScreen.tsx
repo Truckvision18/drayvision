@@ -66,7 +66,7 @@ export function NavigateScreen() {
   if (!route || (state.phase !== 'navigating' && state.phase !== 'rerouting' && state.phase !== 'arrived')) {
     return (
       <View style={styles.empty} testID="screen-Navigate">
-        <Text style={styles.muted}>No active trip — plan one on the Plan tab.</Text>
+        <Text style={styles.muted}>No active trip — plan one on the Map tab.</Text>
       </View>
     );
   }

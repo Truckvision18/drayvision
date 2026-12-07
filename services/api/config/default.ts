@@ -217,6 +217,41 @@ export const defaults: Omit<AppConfig, 'environment'> = {
     limits: { gateEvents: 20, waitReports: 10, corrections: 10, trackingSessions: 6 },
     maintenanceIntervalSeconds: 3_600,
   },
+  sponsored: {
+    enabled: true,
+    // THE context rule (Phase 12): a sponsored listing appears only in a context its category is mapped to.
+    contextCategories: {
+      FUEL_STOP: ['TRUCK_STOP', 'FUEL_CARD'],
+      PORT_MOVE: ['CONTAINER_YARD', 'CHASSIS_PROVIDER'],
+      FACILITY_VIEW: ['TRUCK_PARKING', 'REPAIR_SERVICE'],
+      BREAKDOWN: ['MOBILE_MECHANIC', 'TIRE_SERVICE'],
+      SERVICE_SEARCH: ['WAREHOUSE', 'TRUCK_SERVICE'],
+    },
+    directoryContexts: {
+      FUEL: ['FUEL_STOP'],
+      PARKING: ['SERVICE_SEARCH', 'FACILITY_VIEW'],
+      REPAIR: ['SERVICE_SEARCH', 'BREAKDOWN', 'FACILITY_VIEW'],
+      TIRE: ['SERVICE_SEARCH', 'BREAKDOWN'],
+      YARD: ['PORT_MOVE'],
+    },
+    directory: {
+      // Ships empty: every organic place needs a source and a rights entry (data/services/README.md).
+      placeFiles: ['data/services/places.json'],
+      searchRadiusM: 25_000,
+      maxResults: 20,
+      maxSponsored: 2,
+      clearlyMoreRelevantRatio: 1.5,
+      distanceHalfScoreKm: 5,
+    },
+    pins: { maxPerView: 10 },
+    dedupe: { impressionMinutes: 24 * 60, detailViewMinutes: 60, inquiryMinutes: 60 },
+    nonBillableDeviceIds: [],
+  },
+  metrics: {
+    activityRetentionDays: 400, // ~13 months: this month vs the same month last year
+    freeModelAssessment: null,
+    maintenanceIntervalSeconds: 3_600,
+  },
   preview: {
     aerialZoom: 17,
     conditionsMaxAgeSeconds: 6 * 3_600,

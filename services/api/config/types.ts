@@ -1,3 +1,4 @@
+import { AdvertiserCategorySchema, DriverContextSchema } from '@drayvision/shared';
 import { z } from 'zod';
 
 /**
@@ -25,6 +26,8 @@ export const SECRET_ENV_VARS = [
   'SELF_HOSTED_TILES_URL',
   /** Guards the all-devices usage endpoint outside dev/test. */
   'OPS_TOKEN',
+  /** Phase 12: keys the monthly driver pseudonyms used for active-driver counts (dev/test use a fixed dev key). */
+  'METRICS_PSEUDONYM_KEY',
   'TOLLSMART_API_KEY',
   'TOLLSMART_BASE_URL',
   'GOOGLE_MAPS_API_KEY',
@@ -323,6 +326,63 @@ export const configSchema = z.object({
     /** Per account per UTC day. */
     limits: z.object({ gateEvents: positiveInt, waitReports: positiveInt, corrections: positiveInt, trackingSessions: positiveInt }),
     /** Worker interval for session expiry and the raw-data purge. */
+    maintenanceIntervalSeconds: positiveInt,
+  }),
+  /**
+   * Sponsored locations & advertisers (Phase 12). Labelled, contextual, planning / parked surfaces
+   * only, and never an input to a route, a safety result or an estimate. `contextCategories` is
+   * THE rule: a sponsored listing appears only in a driver context its category is mapped to.
+   */
+  sponsored: z.object({
+    /** Master switch: false = no sponsored content anywhere (pins, directory, detail pages). */
+    enabled: z.boolean(),
+    contextCategories: z.object({
+      FUEL_STOP: z.array(AdvertiserCategorySchema),
+      PORT_MOVE: z.array(AdvertiserCategorySchema),
+      FACILITY_VIEW: z.array(AdvertiserCategorySchema),
+      BREAKDOWN: z.array(AdvertiserCategorySchema),
+      SERVICE_SEARCH: z.array(AdvertiserCategorySchema),
+    }),
+    /** The driver contexts each directory search kind may be made in (the first is the default). */
+    directoryContexts: z.object({
+      FUEL: z.array(DriverContextSchema).min(1),
+      PARKING: z.array(DriverContextSchema).min(1),
+      REPAIR: z.array(DriverContextSchema).min(1),
+      TIRE: z.array(DriverContextSchema).min(1),
+      YARD: z.array(DriverContextSchema).min(1),
+    }),
+    directory: z.object({
+      /** Organic place files (repo-relative). Every record names its source and rights entry. */
+      placeFiles: z.array(z.string().min(1)).min(1),
+      /** Results within this distance of the search point (m). */
+      searchRadiusM: z.number().positive(),
+      maxResults: positiveInt,
+      /** At most this many sponsored results per search. */
+      maxSponsored: z.number().int().nonnegative(),
+      /** An organic result at least this many times as relevant as an ad is "clearly more relevant": the ad goes below it. */
+      clearlyMoreRelevantRatio: z.number().min(1),
+      /** A place's distance score halves every this many km. */
+      distanceHalfScoreKm: z.number().positive(),
+    }),
+    pins: z.object({ maxPerView: positiveInt }),
+    /** One phone counts once per listing per window, so panning a map or double taps never inflate a count. */
+    dedupe: z.object({ impressionMinutes: positiveInt, detailViewMinutes: positiveInt, inquiryMinutes: positiveInt }),
+    /** Internal / demo phones: their events are recorded as not billable. */
+    nonBillableDeviceIds: z.array(z.string().min(1)),
+  }),
+  /**
+   * Product metrics (Phase 12): monthly active drivers, repeat usage, route sessions and sponsored
+   * events. Driver activity is kept only under a monthly-rotated pseudonym (HMAC with
+   * METRICS_PSEUDONYM_KEY), never with a location, and never leaves the server.
+   */
+  metrics: z.object({
+    /** Pseudonymous daily-activity rows are deleted after this many days. */
+    activityRetentionDays: positiveInt,
+    /**
+     * The Phase 14 assessment of whether the free model is self-sustaining, from real numbers.
+     * null until then — and until then nothing describes it as self-sustaining.
+     */
+    freeModelAssessment: z.object({ assessedAt: z.string().min(1), summary: z.string().min(1), evidenceRef: z.string().min(1) }).nullable(),
     maintenanceIntervalSeconds: positiveInt,
   }),
   /** Know Before You Go (Phase 9). */

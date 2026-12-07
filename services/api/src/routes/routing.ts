@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   EngineRouteSchema,
   IdSchema,
@@ -93,7 +93,7 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
       computed_at: core.computed_at,
       cache_key: core.cache_key,
       departure_time: departure.toISOString(),
-      toll_estimate_id: randomUUID(),
+      toll_estimate_id: ctx.ids(),
       route_id: routeId,
       currency: 'USD',
       is_estimate: true,
@@ -128,7 +128,7 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
     const engineRoutes = await providers.routing.route({ origin, destination, profile, alternates: config.routing.alternates, exclude });
     const candidates: Computed['candidates'] = [];
     for (const [i, engine] of engineRoutes.entries()) {
-      const route_id = randomUUID();
+      const route_id = ctx.ids();
       const safety = await validateAndLog(ctx, { geometry: engine.geometry, profile, accountId, routeId: route_id, candidateIndex: i, reason });
       candidates.push({ route_id, engine, safety });
     }

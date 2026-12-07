@@ -1,6 +1,6 @@
 /**
  * Contract tests: every API payload — for this phase and the later ones (routing, tolls, traffic,
- * cameras, facilities, ports (Phase 11), sponsored, health, errors) — validates against the shared schemas
+ * cameras, facilities, ports (Phase 11), sponsored + directory + advertiser dashboard + metrics (Phase 12), health, errors) — validates against the shared schemas
  * in @drayvision/shared. If a handler drifts from the shared types, this fails.
  */
 import {
@@ -37,7 +37,14 @@ import {
   ProfilesResponseSchema,
   RouteResponseSchema,
   SafetyValidateResponseSchema,
-  SponsoredResponseSchema,
+  SponsoredPinsResponseSchema,
+  DirectoryResponseSchema,
+  SponsoredListingDetailSchema,
+  SponsoredInquiryResultSchema,
+  SponsoredListingRecordSchema,
+  AdvertiserDashboardSchema,
+  AdvertiserSchema,
+  MetricsSummarySchema,
   TollEstimateSchema,
   TrafficResponseSchema,
   TruckProfileSchema,
@@ -52,6 +59,7 @@ import type { z } from 'zod';
 import type { EngineRoute, EngineRouteRequest, TollProvider } from '../src/providers/types.js';
 import type { TrafficProvider } from '../src/providers/traffic/types.js';
 import { auth, createProfile, DEPARTURE, destination, facility, hazard, origin, testApp } from './helpers.js';
+import { listingInput, phone, PORT_BBOX, seedAdvertiser, seedListing } from './sponsoredFixtures.js';
 
 const geometry = [
   [-74, 40.7],
@@ -105,7 +113,64 @@ const cases: Array<[string, (a: Awaited<ReturnType<typeof setup>>) => Promise<un
   ['GET /facilities (Phase 9/10)', ({ app }) => app.inject({ url: '/facilities' }).then((r) => r.json()), FacilitiesResponseSchema],
   ['GET /facilities/:id', ({ app }) => app.inject({ url: `/facilities/${facility.id}` }).then((r) => r.json()), FacilitySchema],
   ['GET /ports', ({ app }) => app.inject({ url: '/ports' }).then((r) => r.json()), PortsResponseSchema],
-  ['GET /sponsored', ({ app }) => app.inject({ url: '/sponsored' }).then((r) => r.json()), SponsoredResponseSchema],
+  [
+    'GET /sponsored?context=&bbox= (Phase 12 pins)',
+    async ({ app }) => {
+      await seedAdvertiser(app, 'adv-c');
+      await seedListing(app, listingInput({ id: 'lst-c', advertiser_id: 'adv-c', category: 'CONTAINER_YARD' }));
+      return (await app.inject({ url: `/sponsored?context=PORT_MOVE&bbox=${PORT_BBOX}`, headers: phone('d1') })).json();
+    },
+    SponsoredPinsResponseSchema,
+  ],
+  [
+    'GET /services/search (Phase 12 directory)',
+    async ({ app }) => {
+      await seedAdvertiser(app, 'adv-c');
+      await seedListing(app, listingInput({ id: 'lst-c', advertiser_id: 'adv-c', category: 'TRUCK_STOP' }));
+      return (await app.inject({ url: '/services/search?kind=FUEL&near=-74.1,40.67', headers: phone('d1') })).json();
+    },
+    DirectoryResponseSchema,
+  ],
+  [
+    'GET /sponsored/listings/:id (Phase 12 detail)',
+    async ({ app }) => {
+      await seedAdvertiser(app, 'adv-c');
+      await seedListing(app, listingInput({ id: 'lst-c', advertiser_id: 'adv-c', category: 'REPAIR_SERVICE' }));
+      return (await app.inject({ url: '/sponsored/listings/lst-c?context=FACILITY_VIEW', headers: phone('d1') })).json();
+    },
+    SponsoredListingDetailSchema,
+  ],
+  [
+    'POST /sponsored/listings/:id/inquiries (Phase 12)',
+    async ({ app }) => {
+      await seedAdvertiser(app, 'adv-c');
+      await seedListing(app, listingInput({ id: 'lst-c', advertiser_id: 'adv-c', category: 'MOBILE_MECHANIC' }));
+      return (
+        await app.inject({ method: 'POST', url: '/sponsored/listings/lst-c/inquiries', headers: phone('d1'), payload: { kind: 'CALL', context: 'BREAKDOWN', vehicle_state: 'PARKED' } })
+      ).json();
+    },
+    SponsoredInquiryResultSchema,
+  ],
+  [
+    'POST /advertising/listings (Phase 12 ops)',
+    async ({ app }) => {
+      await seedAdvertiser(app, 'adv-c');
+      return seedListing(app, listingInput({ id: 'lst-c', advertiser_id: 'adv-c', category: 'TIRE_SERVICE' }));
+    },
+    SponsoredListingRecordSchema,
+  ],
+  ['POST /advertising/advertisers (Phase 12 ops)', ({ app }) => app.inject({ method: 'POST', url: '/advertising/advertisers', payload: { name: 'Acme Tires' } }).then((r) => r.json()), AdvertiserSchema],
+  [
+    'GET /advertiser/dashboard (Phase 12)',
+    async ({ app }) => {
+      await seedAdvertiser(app, 'adv-c');
+      await seedListing(app, listingInput({ id: 'lst-c', advertiser_id: 'adv-c', category: 'CONTAINER_YARD' }));
+      await app.inject({ url: `/sponsored?context=PORT_MOVE&bbox=${PORT_BBOX}`, headers: phone('d1') });
+      return (await app.inject({ url: '/advertiser/dashboard?from=2026-11-01&to=2026-11-30', headers: { 'x-advertiser-id': 'adv-c' } })).json();
+    },
+    AdvertiserDashboardSchema,
+  ],
+  ['GET /metrics/summary (Phase 12)', ({ app }) => app.inject({ url: '/metrics/summary?month=2026-11' }).then((r) => r.json()), MetricsSummarySchema],
   ['GET /tiles/config (map)', ({ app }) => app.inject({ url: '/tiles/config' }).then((r) => r.json()), TileConfigSchema],
   ['GET /restrictions (hazards layer)', ({ app }) => app.inject({ url: '/restrictions?bbox=-75,40,-73,41' }).then((r) => r.json()), RestrictionsResponseSchema],
   ['GET /usage/maps/me (debug panel)', ({ app }) => app.inject({ url: '/usage/maps/me', headers: { 'x-device-id': 'd1' } }).then((r) => r.json()), MapUsageResponseSchema],

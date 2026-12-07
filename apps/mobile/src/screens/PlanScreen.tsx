@@ -12,13 +12,21 @@ import { Button, Chip } from '../components/ui';
 import { useLocation } from '../location/LocationContext';
 import { useNav } from '../navigation/NavContext';
 import { activeRoute } from '../navigation/navState';
+import { useDestination } from '../preview/DestinationContext';
 import { useProfiles } from '../profiles/ProfileContext';
+import { planningContext } from '../sponsored/context';
+import { SponsoredDetail } from '../sponsored/SponsoredDetail';
+import { useDirections } from '../sponsored/useDirections';
 import { disclosure, useTollConsent } from '../tolls/TollConsentContext';
 import { colors, space } from '../theme';
 
 /**
  * Plan a trip: long-press the map to drop a destination, get truck-safe routes from our API,
  * pick one, start. (Address search needs a geocoder — a metered provider, not yet chosen.)
+ *
+ * Phase 12: while a facility is being previewed, the planning map may show sponsored pins for
+ * that context (a port move, a fuel stop, a facility visit) — parked only, each labelled, and
+ * tapping one opens its labelled detail page over the map. They never touch the route.
  */
 export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
   const { state, dispatch } = useNav();
@@ -28,6 +36,13 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
   const { tileConfig } = useTileConfig();
   const mapRef = useRef<MapRef>(null);
   const tolls = useTollConsent();
+  const { preview } = useDestination();
+  const directions = useDirections();
+  const sponsoredContext = planningContext(preview?.facility.kind);
+  const [sponsoredOpen, setSponsoredOpen] = useState<string | null>(null);
+  useEffect(() => {
+    if (sponsoredContext === null) setSponsoredOpen(null);
+  }, [sponsoredContext]);
   // Previewing: route cards, or the cameras along the selected route (parked-only, shared gate).
   const [showCameras, setShowCameras] = useState(false);
   useEffect(() => {
@@ -42,10 +57,30 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
         </Text>
         <Button label="Trucks" kind="secondary" onPress={onOpenProfiles} testID="open-profiles" />
       </View>
-      <MapView ref={mapRef} view="plan" route={activeRoute(state)} onLongPress={(at) => dispatch({ type: 'SET_DESTINATION', destination: at })}>
+      <MapView
+        ref={mapRef}
+        view="plan"
+        route={activeRoute(state)}
+        onLongPress={(at) => dispatch({ type: 'SET_DESTINATION', destination: at })}
+        sponsoredContext={sponsoredContext}
+        onSponsoredPress={setSponsoredOpen}
+      >
         {state.destination ? <DestinationPin at={state.destination} /> : null}
       </MapView>
       <View style={[styles.panel, showCameras && styles.panelTall]}>{panel()}</View>
+      {sponsoredOpen && sponsoredContext ? (
+        <View style={styles.overlay} testID="plan-sponsored-overlay">
+          <SponsoredDetail
+            listingId={sponsoredOpen}
+            context={sponsoredContext}
+            onBack={() => setSponsoredOpen(null)}
+            onDirections={(l) => {
+              setSponsoredOpen(null);
+              directions({ facilityId: l.facility_id, location: l.location });
+            }}
+          />
+        </View>
+      ) : null}
     </View>
   );
 
@@ -156,6 +191,7 @@ export function PlanScreen({ onOpenProfiles }: { onOpenProfiles: () => void }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg },
   panel: { backgroundColor: colors.bg, padding: space.md, maxHeight: '45%' },
   panelTall: { maxHeight: '75%' },
   switchRow: { flexDirection: 'row' },

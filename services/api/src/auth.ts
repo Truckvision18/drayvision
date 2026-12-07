@@ -32,3 +32,21 @@ export function requireOps(req: FastifyRequest, config: AppConfig, env: NodeJS.P
   if (!token) throw new HttpError(403, 'UNAUTHENTICATED', `${what} is disabled: set OPS_TOKEN.`);
   if (req.headers['x-ops-token'] !== token) throw new HttpError(401, 'UNAUTHENTICATED', 'x-ops-token required');
 }
+
+/**
+ * The advertiser a dashboard request acts for (Phase 12). An advertiser sees only their own
+ * aggregate numbers.
+ *
+ * - dev-header (dev / test only): the `x-advertiser-id` header names the advertiser.
+ * - token (pilot / prod): advertiser sign-in is not built yet, so the dashboard fails closed with
+ *   501 rather than trusting a header anyone could set.
+ */
+export function resolveAdvertiser(req: FastifyRequest, auth: AppConfig['auth']): string {
+  if (auth.mode === 'token') {
+    throw new HttpError(501, 'NOT_IMPLEMENTED', 'Advertiser sign-in is not built yet; the advertiser dashboard is disabled in this environment.');
+  }
+  const raw = req.headers['x-advertiser-id'];
+  const parsed = IdSchema.safeParse(Array.isArray(raw) ? raw[0] : raw);
+  if (!parsed.success) throw new HttpError(401, 'UNAUTHENTICATED', 'Missing x-advertiser-id header (dev auth).');
+  return parsed.data;
+}

@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance, type RouteOptions } from 'fastify';
 import { RateLimiter } from './cache/rateLimit.js';
 import type { AppContext } from './context.js';
 import { HttpError } from './errors.js';
+import { observeResponse } from './metrics/observe.js';
 import { registerRoutes } from './routes/index.js';
 
 /** Map a URL to its rate-limit group (keys of config.rateLimits.perDevice). */
@@ -17,6 +18,7 @@ function limitGroup(url: string): keyof AppContext['config']['rateLimits']['perD
       return seg;
     case 'ports':
     case 'sponsored':
+    case 'services':
     case 'destinations':
       return 'facilities';
     case 'imagery':
@@ -34,6 +36,9 @@ function limitGroup(url: string): keyof AppContext['config']['rateLimits']['perD
     case 'contributor':
     case 'moderation':
     case 'port-tracking':
+    case 'advertising':
+    case 'advertiser':
+    case 'metrics':
       return 'default';
     default:
       return 'default';
@@ -60,6 +65,12 @@ export function buildApp(ctx: AppContext, opts: { logger?: boolean; onRoute?: (r
     if (!limiter.take(`${group}:${device}`, config.rateLimits.perDevice[group])) {
       return reply.code(429).send({ error: 'RATE_LIMITED', message: `Too many ${group} requests; slow down.` });
     }
+  });
+
+  // Phase 12 metrics: after each response is sent (never delaying or changing it), count the
+  // phone as active today and count route sessions. A metrics failure is logged, nothing more.
+  app.addHook('onResponse', async (req, reply) => {
+    await observeResponse(ctx.metrics, req, reply.statusCode).catch((err: unknown) => req.log.warn({ err }, 'metrics: could not record activity'));
   });
 
   // Every error leaves as the shared ApiError payload: { error: CODE, message, ...extra }.

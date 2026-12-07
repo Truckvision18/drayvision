@@ -1,7 +1,7 @@
 import React, { forwardRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Camera, Map, UserLocation, type MapRef } from '@maplibre/maplibre-react-native';
-import type { LngLat, MapViewKind, Route } from '@drayvision/shared';
+import type { DriverContext, LngLat, MapViewKind, Route } from '@drayvision/shared';
 import { useApi } from '../api/ApiContext';
 import type { BBox, MapApi } from '../api/client';
 import { config } from '../config';
@@ -30,6 +30,13 @@ export interface MapViewProps {
   /** Show the layer switches (hidden in turn-by-turn to keep the screen glanceable). */
   showLayerToggles?: boolean;
   api?: MapApi;
+  /**
+   * Phase 12: the driver context for sponsored pins — what the driver is planning (a port move, a
+   * facility visit). Planning map only; without a context there are no sponsored pins.
+   */
+  sponsoredContext?: DriverContext | null;
+  /** A sponsored pin was tapped. */
+  onSponsoredPress?: (listingId: string) => void;
   /** Extra native annotations (e.g. the destination pin). Always above GL layers. */
   children?: React.ReactNode;
 }
@@ -41,7 +48,7 @@ export interface MapViewProps {
  * on screen.
  */
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(
-  { view, route = null, followUser = false, onLongPress, onBoundsChange, showLayerToggles = true, api: apiProp, children },
+  { view, route = null, followUser = false, onLongPress, onBoundsChange, showLayerToggles = true, api: apiProp, sponsoredContext = null, onSponsoredPress, children },
   ref,
 ) {
   const ctxApi = useApi();
@@ -50,10 +57,12 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(
   const { permission } = useLocation();
   const { visible: chosen } = useMapLayers();
   // Driving view = navigation only: never cameras or sponsored content, whatever the toggles say.
-  const visible = view === 'navigate' ? { ...chosen, cameras: false, sponsored: false } : chosen;
+  // Sponsored pins (Phase 12) exist only on the planning map, and only in a driver context.
+  const context = view === 'plan' ? sponsoredContext : null;
+  const visible = view === 'navigate' ? { ...chosen, cameras: false, sponsored: false } : { ...chosen, sponsored: chosen.sponsored && context !== null };
   const [bbox, setBbox] = useState<BBox | null>(null);
   useMapSession(view, api);
-  const fetched = useOverlayData(api, bbox, visible);
+  const fetched = useOverlayData(api, bbox, visible, context);
 
   return (
     <View style={styles.fill} testID={`map-${view}`}>
@@ -79,7 +88,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(
           {...(followUser ? { trackUserLocation: 'course' as const } : {})}
         />
         {permission === 'granted' ? <UserLocation heading /> : null}
-        <MapOverlays data={{ route, ...fetched }} visible={visible} anchors={tileConfig.layer_anchors} />
+        <MapOverlays data={{ route, ...fetched }} visible={visible} anchors={tileConfig.layer_anchors} {...(onSponsoredPress && context ? { onSponsoredPress } : {})} />
         {children}
       </Map>
       <MapAttribution items={tileConfig.attribution} />

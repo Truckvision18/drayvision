@@ -139,7 +139,7 @@ describe('one parked-only gate for the whole app (Phase 8)', () => {
   const rel = (f: string) => f.slice(src.length + 1).split('\\').join('/');
   const files = walk(src).filter((f) => /\.(ts|tsx)$/.test(f));
 
-  it('cameras, previews, uploads, sponsored content, profile editing and the navigation-only shell all use safety/parkedGate', () => {
+  it('cameras, previews, uploads, sponsored content, the stops directory, profile editing and the navigation-only shell all use safety/parkedGate', () => {
     const uses: Array<[string, RegExp]> = [
       ['cameras/CameraStill.tsx', /useParkedGate\('cameras'\)/],
       ['cameras/RouteCameras.tsx', /<ParkedOnly surface="cameras">/],
@@ -155,6 +155,10 @@ describe('one parked-only gate for the whole app (Phase 8)', () => {
       ['port/GateReports.tsx', /<ParkedOnly surface="uploads">/],
       ['port/TrackingOptIn.tsx', /<ParkedOnly surface="uploads"/],
       ['screens/PortScreen.tsx', /<ParkedOnly surface="cameras">/],
+      // Phase 12: sponsored cards / the advertiser detail page, and the stops & services directory.
+      ['sponsored/SponsoredCard.tsx', /<ParkedOnly surface="sponsored"/],
+      ['sponsored/SponsoredDetail.tsx', /<ParkedOnly surface="sponsored">/],
+      ['screens/StopsScreen.tsx', /<ParkedOnly surface="directory">/],
       ['App.tsx', /useNavigationOnly\(\)/],
     ];
     for (const [file, use] of uses) {
@@ -204,5 +208,33 @@ describe('one parked-only gate for the whole app (Phase 8)', () => {
     const cameraCode = files.filter((f) => rel(f).startsWith('cameras/')).map((f) => readFileSync(f, 'utf8')).join('\n');
     expect(cameraCode).toMatch(/api\.cameraStill\(/);
     expect(cameraCode).not.toMatch(/still_url|fetch\(|uri: camera\./);
+  });
+});
+
+describe('Phase 12: sponsored content and metrics are walled off from routes, safety results and estimates (API)', () => {
+  const src = join(root, 'services/api/src');
+  const rel = (f: string) => f.slice(src.length + 1).split('\\').join('/');
+  const files = walk(src).filter((f) => f.endsWith('.ts'));
+  const imports = (f: string) => [...readFileSync(f, 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1]!);
+
+  it('routing, safety validation, tolls, traffic, port wait estimates and Know Before You Go never import the sponsored or metrics modules', () => {
+    const guarded = files.filter((f) => /^(safety\/|ports\/|providers\/|facilities\/|routes\/(routing|safety|ports|preview|traffic|cameras)\.ts$)/.test(rel(f)));
+    expect(guarded.length).toBeGreaterThan(10);
+    for (const f of guarded) expect({ file: rel(f), imports: imports(f).filter((i) => /(^|\/)(sponsored|metrics)\//.test(i)) }).toEqual({ file: rel(f), imports: [] });
+  });
+
+  it('the sponsored module reads no route, safety, toll, traffic or port data', () => {
+    const sponsored = files.filter((f) => rel(f).startsWith('sponsored/'));
+    expect(sponsored.length).toBeGreaterThan(3);
+    for (const f of sponsored) expect({ file: rel(f), imports: imports(f).filter((i) => /(^|\/)(safety|ports|providers\/(routing|tolls|traffic|valhalla)|routes)\b/.test(i)) }).toEqual({ file: rel(f), imports: [] });
+  });
+
+  it('sponsored events and driver activity have no account, device or position column', () => {
+    const sql = read('services/api/migrations/008_sponsored.sql');
+    const table = (name: string) => new RegExp(`CREATE TABLE IF NOT EXISTS ${name} \\(([\\s\\S]*?)\\n\\);`).exec(sql)?.[1] ?? '';
+    for (const t of ['sponsored_events', 'driver_activity_days', 'metric_counters']) {
+      expect(table(t), t).not.toBe('');
+      expect(table(t), t).not.toMatch(/account|device|session|geom|lng|lat|ip_/i);
+    }
   });
 });

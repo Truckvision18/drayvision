@@ -46,7 +46,16 @@ import {
   HazardReportSchema,
   MapUsageResponseSchema,
   RestrictionsResponseSchema,
-  SponsoredResponseSchema,
+  DirectoryResponseSchema,
+  SponsoredInquiryResultSchema,
+  SponsoredListingDetailSchema,
+  SponsoredPinsResponseSchema,
+  type DirectoryResponse,
+  type DriverContext,
+  type InquiryKind,
+  type ServiceKind,
+  type SponsoredInquiryResult,
+  type SponsoredListingDetail,
   TileConfigSchema,
   TollProviderInfoSchema,
   TrafficResponseSchema,
@@ -127,7 +136,11 @@ export interface MapApi {
   traffic(bbox: BBox): Promise<TrafficItem[]>;
   cameras(bbox: BBox): Promise<Camera[]>;
   facilities(bbox: BBox): Promise<Facility[]>;
-  sponsored(bbox: BBox): Promise<SponsoredListing[]>;
+  /**
+   * Sponsored pins for the PLANNING map (Phase 12), in a driver context — only listings whose
+   * category that context allows come back, each labelled "Sponsored".
+   */
+  sponsoredPins(context: DriverContext, bbox: BBox): Promise<SponsoredListing[]>;
 }
 
 /**
@@ -204,7 +217,19 @@ export interface PortsApi {
   stopTracking(sessionId: string): Promise<TrackingStopResult>;
 }
 
-export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi & CamerasApi & PreviewApi & ContributionsApi & PortsApi;
+/**
+ * The service directory and sponsored listings (Phase 12). Sponsored results come back labelled
+ * and in context; the app shows them on parked / planning surfaces only. A tap on Call or
+ * Directions is counted for the advertiser as a total — never who or where.
+ */
+export interface SponsoredApi {
+  serviceSearch(q: { kind: ServiceKind; near: LngLat; q?: string | null; context?: DriverContext | null }): Promise<DirectoryResponse>;
+  sponsoredListing(id: string, context: DriverContext): Promise<SponsoredListingDetail>;
+  /** Sent only from a parked truck (the server refuses anything else). */
+  sponsoredInquiry(id: string, input: { kind: InquiryKind; context: DriverContext }): Promise<SponsoredInquiryResult>;
+}
+
+export type DrayVisionApi = RoutingApi & ProfilesApi & MapApi & ReportsApi & TollsApi & CamerasApi & PreviewApi & ContributionsApi & PortsApi & SponsoredApi;
 
 export class ApiClient implements DrayVisionApi {
   constructor(
@@ -447,8 +472,26 @@ export class ApiClient implements DrayVisionApi {
     return this.request(TrackingStopResultSchema, `/port-tracking/sessions/${encodeURIComponent(sessionId)}/stop`, { method: 'POST', body: '{}' });
   }
 
-  async sponsored(b: BBox): Promise<SponsoredListing[]> {
-    return (await this.request(SponsoredResponseSchema, `/sponsored?${this.bbox(b)}`)).listings;
+  async sponsoredPins(context: DriverContext, b: BBox): Promise<SponsoredListing[]> {
+    return (await this.request(SponsoredPinsResponseSchema, `/sponsored?context=${context}&${this.bbox(b)}`)).listings;
+  }
+
+  serviceSearch(q: { kind: ServiceKind; near: LngLat; q?: string | null; context?: DriverContext | null }): Promise<DirectoryResponse> {
+    const qs = new URLSearchParams({ kind: q.kind, near: `${q.near.lng},${q.near.lat}` });
+    if (q.q) qs.set('q', q.q);
+    if (q.context) qs.set('context', q.context);
+    return this.request(DirectoryResponseSchema, `/services/search?${qs.toString()}`);
+  }
+
+  sponsoredListing(id: string, context: DriverContext): Promise<SponsoredListingDetail> {
+    return this.request(SponsoredListingDetailSchema, `/sponsored/listings/${encodeURIComponent(id)}?context=${context}`);
+  }
+
+  sponsoredInquiry(id: string, input: { kind: InquiryKind; context: DriverContext }): Promise<SponsoredInquiryResult> {
+    return this.request(SponsoredInquiryResultSchema, `/sponsored/listings/${encodeURIComponent(id)}/inquiries`, {
+      method: 'POST',
+      body: JSON.stringify({ ...input, vehicle_state: 'PARKED' }),
+    });
   }
 }
 

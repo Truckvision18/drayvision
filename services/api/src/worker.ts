@@ -7,7 +7,8 @@ import { IntervalJob } from './maintenance.js';
  * The worker process (pilot / prod): polls every traffic feed — once, for the whole fleet —
  * into the shared cache, and runs contribution maintenance (Phase 10: driver-verified entrance
  * decay, purge of retained originals) and port maintenance (Phase 11: session expiry, purge of
- * raw trip data past retention) once per interval. Several replicas are safe: only the lock
+ * raw trip data past retention) and metrics maintenance (Phase 12: purge pseudonymous activity
+ * past retention) once per interval. Several replicas are safe: only the lock
  * holder polls, and each maintenance interval runs on one replica.
  */
 async function main(): Promise<void> {
@@ -34,10 +35,22 @@ async function main(): Promise<void> {
     log,
   });
   portMaintenance.start();
+  // Phase 12: delete pseudonymous driver-activity rows past metrics.activityRetentionDays.
+  const metricsMaintenance = new IntervalJob({
+    name: 'metrics',
+    run: () => ctx.metrics.maintenance(),
+    summary: (r) => ({ ...r }),
+    cache: ctx.cache,
+    intervalSeconds: ctx.config.metrics.maintenanceIntervalSeconds,
+    now: () => new Date(),
+    log,
+  });
+  metricsMaintenance.start();
   const stop = async (): Promise<void> => {
     poller.stop();
     maintenance.stop();
     portMaintenance.stop();
+    metricsMaintenance.stop();
     await Promise.allSettled([ctx.cache.close(), ctx.repo.close()]);
     process.exit(0);
   };

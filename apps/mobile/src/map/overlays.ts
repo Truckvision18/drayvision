@@ -69,7 +69,7 @@ export function geoJSONFor(layer: MapLayerId, d: OverlayData): FC {
       );
     case 'sponsored':
       // Always labelled "Sponsored" — the label comes from the data contract (literal 'Sponsored').
-      return fc(d.sponsored.map((s) => point(s.location.lng, s.location.lat, { id: s.id, title: s.title, label: s.label })));
+      return fc(d.sponsored.map((s) => point(s.location.lng, s.location.lat, { id: s.id, name: s.business_name, label: s.label })));
   }
 }
 
@@ -138,7 +138,7 @@ export const LAYER_SPECS: Record<MapLayerId, SubLayerSpec[]> = {
     {
       id: 'dv-sponsored-label',
       type: 'symbol',
-      layout: { 'text-field': ['concat', ['get', 'label'], ' · ', ['get', 'title']], 'text-size': 11, 'text-offset': [0, 1.3], 'text-optional': true },
+      layout: { 'text-field': ['concat', ['get', 'label'], ' · ', ['get', 'name']], 'text-size': 11, 'text-offset': [0, 1.3], 'text-optional': true },
       paint: { 'text-color': colors.sponsored, 'text-halo-color': '#fff', 'text-halo-width': 1 },
     },
   ],

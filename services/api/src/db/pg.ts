@@ -1,11 +1,4 @@
-import {
-  FacilitySchema,
-  SponsoredListingSchema,
-  type Facility,
-  type FacilityNote,
-  type SponsoredListing,
-  type TruckEntrance,
-} from '@drayvision/shared';
+import { FacilitySchema, type Facility, type FacilityNote, type TruckEntrance } from '@drayvision/shared';
 import type pg from 'pg';
 import { NotFoundError } from '../errors.js';
 import type { BBox } from '../providers/types.js';
@@ -124,31 +117,6 @@ export class PgRepository implements Repository {
     const f = await this.facility(facilityId);
     if (!f) throw new NotFoundError(`Facility ${facilityId} not found`);
     return f;
-  }
-
-  async sponsored(bbox: BBox | null, at: Date): Promise<SponsoredListing[]> {
-    const params: unknown[] = [at.toISOString()];
-    let where = 'active_from <= $1 AND active_to > $1';
-    if (bbox) {
-      params.push(...bbox);
-      where += ` AND ${bboxClause('geom', 2)}`;
-    }
-    const { rows } = await this.pool.query(
-      `SELECT id, facility_id, title, ST_X(geom::geometry) AS lng, ST_Y(geom::geometry) AS lat, active_from, active_to
-         FROM sponsored_listings WHERE ${where}`,
-      params,
-    );
-    return rows.map((r) =>
-      SponsoredListingSchema.parse({
-        id: r.id,
-        facility_id: r.facility_id,
-        title: r.title,
-        location: { lng: r.lng, lat: r.lat },
-        label: 'Sponsored',
-        active_from: iso(r.active_from),
-        active_to: iso(r.active_to),
-      }),
-    );
   }
 
   async ping(): Promise<boolean> {

@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand. Source: services/api/src/rights/registry.ts -->
 <!-- Regenerate with: npm run rights:doc -->
 
-Registry version: `2026-12-06.2`
+Registry version: `2026-12-06.3`
 
 What we may display, cache, proxy and store from each source, and how it must be attributed.
 Pilot and prod refuse to serve any source whose status is not `verified`.
@@ -20,6 +20,7 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 | `fhwa-nbi` FHWA National Bridge Inventory (state DOT bridge data) | **unverified** | yes | yes (config TTL) | yes | yes | Source: FHWA National Bridge Inventory |
 | `nycdot-low-bridges` NYC DOT Citywide Low Bridges | **unverified** | yes | yes (config TTL) | yes | yes | Source: NYC DOT |
 | `driver-contributions` Driver-contributed reports (wait times, gate taps, opt-in trip positions, entrance notes, photos) | **unverified** | yes | yes (config TTL) | yes | yes | — |
+| `advertiser-listings` Sponsored listings supplied by advertisers (business info, location, declared truck attributes) | **unverified** | yes | yes (config TTL) | yes | yes | — |
 | `terminal-status-pages` NY/NJ terminal operators’ own status / gate pages | **unverified** | no | no | no | no | — |
 
 ## Details
@@ -27,10 +28,10 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 ### OpenStreetMap data (routing graph, base restrictions) (`osm`)
 
 - Provider: OpenStreetMap contributors
-- Data: road network; tagged restrictions (maxheight, maxweight, hgv)
+- Data: road network; tagged restrictions (maxheight, maxweight, hgv); service places (truck fuel, parking, repair, tires) for the Phase 12 directory
 - Terms: https://www.openstreetmap.org/copyright
 - Verified: not verified
-- Notes: ODbL 1.0. Share-alike obligations may apply to derived databases we publicly use — confirm with counsel before mixing OSM-derived restrictions with proprietary data.
+- Notes: ODbL 1.0. Share-alike obligations may apply to derived databases we publicly use — confirm with counsel before mixing OSM-derived restrictions with proprietary data. Phase 12: directory results drawn from OSM places are shown with "© OpenStreetMap contributors"; the imported place file (data/services/places.json) is a derived database — confirm with counsel whether serving it counts as publicly using it before pilot.
 
 ### MapTiler vector tiles + styles (`maptiler`)
 
@@ -103,6 +104,14 @@ Pilot and prod refuse to serve any source whose status is not `verified`.
 - Terms: not yet located
 - Verified: not verified
 - Notes: Requires a contributor licence in our Terms before collection starts: until then pilot/prod refuse collection and display (451). Phase 10 built the safeguards: faces and plates are blurred before anything is public (uploads refused until a detector is chosen), all photo metadata is stripped, unblurred originals are deleted unless a documented moderation need keeps them to a deletion date, and nothing is public until a moderator or independent drivers verify it. Phase 11 (port waits): reports and gate taps are kept without the account (anonymous observation, time rounded to 5 min); GPS is per-trip opt-in with explicit consent, only positions within the zone around the gate are accepted, only the computed gate wait is kept anonymously, and raw sessions / positions / unpaired taps are deleted after ports.tracking.rawRetentionDays (default 30). No individual trace is ever returned, shown to other drivers, sold, or shared with advertisers (they get aggregate port-area placement only). GPS gate times count only once ports.waits.minGpsTrips (3) trips are in the window.
+
+### Sponsored listings supplied by advertisers (business info, location, declared truck attributes) (`advertiser-listings`)
+
+- Provider: Each advertiser
+- Data: business name, address, phone, website link; location; advertiser-declared truck attributes
+- Terms: not yet located
+- Verified: not verified
+- Notes: Phase 12. Display rights come from the advertising agreement, which does not exist yet: until counsel approves the agreement template (advertiser grants display of what they submit, confirms the claims are theirs, accepts the "Sponsored" label, context rules and aggregate-only reporting), pilot/prod serve no sponsored content. Declared truck attributes are shown as "Advertiser says" until DrayVision verifies them. Advertisers never receive driver-level or location data.
 
 ### NY/NJ terminal operators’ own status / gate pages (`terminal-status-pages`)
 

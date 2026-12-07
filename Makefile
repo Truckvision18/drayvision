@@ -40,8 +40,8 @@ test-node:
 test-mobile:
 	npm run test:mobile
 
-test-pg: ## Store behaviour suites (profiles, map usage, safety, contributions, ports) against the compose Postgres (make up first)
-	PG_IT_URL=$${PG_IT_URL:-postgres://drayvision:drayvision@localhost:5432/drayvision} npx vitest run services/api/test/profile-repo.test.ts services/api/test/map-usage.test.ts services/api/test/safety-store.test.ts services/api/test/contribution-store.test.ts services/api/test/port-store.test.ts
+test-pg: ## Store behaviour suites (profiles, map usage, safety, contributions, ports, sponsored + metrics) against the compose Postgres (make up first)
+	PG_IT_URL=$${PG_IT_URL:-postgres://drayvision:drayvision@localhost:5432/drayvision} npx vitest run services/api/test/profile-repo.test.ts services/api/test/map-usage.test.ts services/api/test/safety-store.test.ts services/api/test/contribution-store.test.ts services/api/test/port-store.test.ts services/api/test/sponsored-store.test.ts
 
 typecheck: ## Strict TypeScript across api, shared, mobile
 	npm run typecheck

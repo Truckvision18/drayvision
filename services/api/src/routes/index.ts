@@ -13,6 +13,8 @@ import { registerTileRoutes } from './tiles.js';
 import { registerPreviewRoutes } from './preview.js';
 import { registerContributionRoutes } from './contributions.js';
 import { registerPortRoutes } from './ports.js';
+import { registerSponsoredRoutes } from './sponsored.js';
+import { registerMetricsRoutes } from './metrics.js';
 import { parseBBox } from './schemas.js';
 
 /** Register every HTTP route. Each group is small on purpose — later phases grow them. */
@@ -62,13 +64,6 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
     return f;
   });
 
-  // ---- /sponsored ------------------------------------------------------------------------
-  app.get<{ Querystring: { bbox?: string } }>('/sponsored', async (req) => {
-    const listings = await repo.sponsored(parseBBox(req.query.bbox), ctx.now());
-    // Sponsored content is ALWAYS labelled, whatever the DB says.
-    return { listings: listings.map((l) => ({ ...l, label: 'Sponsored' as const })) };
-  });
-
   registerTileRoutes(app, ctx);
   registerProfileRoutes(app, ctx);
   registerRoutingRoutes(app, ctx);
@@ -78,4 +73,6 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   registerPreviewRoutes(app, ctx);
   registerContributionRoutes(app, ctx);
   registerPortRoutes(app, ctx);
+  registerSponsoredRoutes(app, ctx);
+  registerMetricsRoutes(app, ctx);
 }

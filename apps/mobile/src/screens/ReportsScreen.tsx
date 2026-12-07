@@ -28,8 +28,11 @@ const STATUS_TEXT: Record<HazardReport['status'], string> = {
  * Driver hazard reports (Phase 5) — from a PARKED truck only. A report is input, not truth: it
  * goes to a review queue and changes nothing about routing until a reviewer verifies it and it
  * ships in a new safety-data version. The driver is thanked here when that happens.
+ *
+ * Phase 12: "Breakdown help" opens the stops directory on repair and tire services (the
+ * BREAKDOWN driver context: mobile mechanics and tire companies may be shown, labelled).
  */
-export function ReportsScreen() {
+export function ReportsScreen({ onBreakdownHelp }: { onBreakdownHelp?: () => void }) {
   const api = useApi();
   const { fix } = useLocation();
   const { state } = useNav();
@@ -111,6 +114,13 @@ export function ReportsScreen() {
         </View>
       ) : null}
 
+      {onBreakdownHelp ? (
+        <View style={styles.breakdown}>
+          <Text style={styles.breakdownText}>Broken down? Find repair and tire services near you.</Text>
+          <Button label="Breakdown help" onPress={onBreakdownHelp} testID="breakdown-help" />
+        </View>
+      ) : null}
+
       <Text style={styles.h1}>Report a road problem</Text>
       <View style={styles.kinds}>
         {KINDS.map((k) => (
@@ -173,5 +183,7 @@ const styles = StyleSheet.create({
   thanks: { backgroundColor: colors.surface, borderLeftWidth: 4, borderLeftColor: colors.ok, padding: space.sm, borderRadius: 8 },
   thanksText: { color: colors.text, fontSize: 15 },
   report: { backgroundColor: colors.surface, padding: space.sm, borderRadius: 10 },
+  breakdown: { backgroundColor: colors.surface, padding: space.sm, borderRadius: 12, gap: space.sm },
+  breakdownText: { color: colors.text, fontSize: 16, fontWeight: '600' },
   reportTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
 });

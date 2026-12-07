@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   SafetyValidationLogSchema,
   type CompleteTruckProfile,
@@ -41,7 +40,7 @@ const profileSnapshot = (p: CompleteTruckProfile): SafetyValidationLog['profile'
 export async function validateAndLog(ctx: AppContext, a: ValidateArgs): Promise<SafetyResult> {
   const now = ctx.now();
   const dataset = ctx.data.restrictions.current;
-  const result = validateRoute(a.geometry, a.profile, dataset, ctx.config.safety, now, randomUUID());
+  const result = validateRoute(a.geometry, a.profile, dataset, ctx.config.safety, now, ctx.ids());
   const entry: SafetyValidationLog = {
     validation_id: result.validation_id,
     route_id: a.routeId,

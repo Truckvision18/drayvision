@@ -45,6 +45,8 @@ export const ApiErrorCodeSchema = z.enum([
   'TRACKING_ENDED',
   /** Phase 11: this port-tracking session has sent as many points as one trip can. */
   'TRACKING_LIMIT',
+  /** Phase 12: an advertiser or listing with this id already exists. */
+  'ALREADY_EXISTS',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

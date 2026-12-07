@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { CompleteTruckProfile, EngineRoute, Facility, Hazard, HazardInput, TruckProfile, TruckProfileCreate, WaitTimeObservation } from '@drayvision/shared';
 import { vi } from 'vitest';
 import { HazardSchema } from '@drayvision/shared';
@@ -30,6 +31,11 @@ import { TerminalDirectory } from '../src/ports/directory.js';
 import { PortService } from '../src/ports/service.js';
 import { createTerminalStatusProvider, noTerminalStatus } from '../src/ports/status.js';
 import { MemoryPortStore } from '../src/ports/store.js';
+import { ServicePlaces } from '../src/sponsored/places.js';
+import { SponsoredService } from '../src/sponsored/service.js';
+import { MemorySponsoredStore } from '../src/sponsored/store.js';
+import { DEV_METRICS_PSEUDONYM_KEY, MetricsService } from '../src/metrics/service.js';
+import { MemoryMetricsStore } from '../src/metrics/store.js';
 
 export const ACCOUNT = 'acct-test-1';
 export const OTHER_ACCOUNT = 'acct-test-2';
@@ -148,6 +154,10 @@ export function testContext(
     waits?: WaitTimeObservation[];
     /** Phase 10: the face / plate detector (default: a fixture that finds nothing); null = none configured. */
     detector?: RedactionDetector | null;
+    /** Phase 12: the clock (default: starts 2026-11-06T12:00Z, +1 s per call). */
+    now?: () => Date;
+    /** Phase 12: route / toll / validation ids (default: random UUIDs). */
+    ids?: () => string;
   } = {},
 ): AppContext {
   const config = loadConfig('test', opts.config ?? {}, {});
@@ -162,7 +172,8 @@ export function testContext(
     environment: config.environment,
     minRefreshIntervalSeconds: config.cameras.minRefreshIntervalSeconds,
   });
-  const repo = new MemoryRepository(facilities, []);
+  const repo = new MemoryRepository(facilities);
+  const sponsoredStore = new MemorySponsoredStore();
   const ctx: AppContext = {
     config,
     providers: { ...mockProviders, ...opts.providers },
@@ -213,13 +224,30 @@ export function testContext(
       cache,
       now: () => ctx.now(),
     }),
+    sponsored: new SponsoredService({
+      config,
+      repo,
+      store: sponsoredStore,
+      places: ServicePlaces.load(config.sponsored.directory.placeFiles),
+      cache,
+      measuredSince: () => ctx.metrics.measuredSince(),
+      now: () => ctx.now(),
+    }),
+    metrics: new MetricsService({ config, store: new MemoryMetricsStore(), events: sponsoredStore, cache, pseudonymKey: DEV_METRICS_PSEUDONYM_KEY, now: () => ctx.now() }),
     env: opts.env ?? {},
     build: { version: '0.1.0', gitSha: 'test' },
     external: { db: false, cache: false },
     // Strictly increasing clock so updated_at ordering is deterministic.
-    now: () => new Date(Date.UTC(2026, 10, 6, 12, 0, 0) + tick++ * 1000),
+    now: opts.now ?? (() => new Date(Date.UTC(2026, 10, 6, 12, 0, 0) + tick++ * 1000)),
+    ids: opts.ids ?? randomUUID,
   };
   return ctx;
+}
+
+/** Deterministic, valid v4-shaped UUIDs: …-000000000001, …-000000000002, … */
+export function sequentialIds(): () => string {
+  let n = 0;
+  return () => `00000000-0000-4000-8000-${(++n).toString(16).padStart(12, '0')}`;
 }
 
 export const testApp = (opts: Parameters<typeof testContext>[0] = {}) => {

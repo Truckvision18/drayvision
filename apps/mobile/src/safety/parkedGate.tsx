@@ -9,7 +9,8 @@ import type { MotionState } from './motionGate';
 /**
  * THE parked-only gate: Phase 8, shared with Phases 9, 10 and 12. One rule in one module, used
  * by every surface that could distract a driver: cameras, previews, uploads (hazard reports,
- * photos), sponsored content, and the truck-profile editor's text entry.
+ * photos), sponsored content, the stops & services directory (Phase 12: search typing and
+ * browsing), and the truck-profile editor's text entry.
  *
  *   A gated surface is open only while the device reports the truck PARKED.
  *
@@ -25,9 +26,9 @@ import type { MotionState } from './motionGate';
  * anything. Nothing outside this module compares a motion state with 'parked'; an architecture
  * test enforces that.
  */
-export type ParkedSurface = 'cameras' | 'previews' | 'uploads' | 'sponsored' | 'profile-edit';
+export type ParkedSurface = 'cameras' | 'previews' | 'uploads' | 'sponsored' | 'directory' | 'profile-edit';
 
-export const PARKED_SURFACES: readonly ParkedSurface[] = ['cameras', 'previews', 'uploads', 'sponsored', 'profile-edit'];
+export const PARKED_SURFACES: readonly ParkedSurface[] = ['cameras', 'previews', 'uploads', 'sponsored', 'directory', 'profile-edit'];
 
 export type GateLocked = { open: false; surface: ParkedSurface; reason: 'moving' | 'not-confirmed-parked'; notice: string };
 export type GateDecision = { open: true; surface: ParkedSurface } | GateLocked;
@@ -38,6 +39,7 @@ export const LOCK_NOTICE: Record<ParkedSurface, string> = {
   previews: 'Previews are available when you’re parked.',
   uploads: 'Reports and photos can be sent when you’re parked.',
   sponsored: 'Sponsored places are shown when you’re parked.',
+  directory: 'Stops and services can be searched when you’re parked.',
   'profile-edit': 'Truck profiles can be edited when you’re parked.',
 };
 

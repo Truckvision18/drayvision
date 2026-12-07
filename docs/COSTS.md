@@ -196,6 +196,18 @@ what the public pages say today:
     session), only from inside the 2 km zone.
   - They are deleted after `ports.tracking.rawRetentionDays` (30).
   - Report and session endpoints have per-driver daily limits (`ports.limits`).
+- **Sponsored locations, stops directory and metrics** (Phase 12): no vendor is called and no
+  price or term was needed. Organic places are a local file (`data/services`, from an OSM export);
+  sponsored listings, events and metrics are rows in our own Postgres. Our costs are rows and
+  egress:
+  - `sponsored_events`: at most one row per phone per listing per dedupe window
+    (`sponsored.dedupe`: impressions 24 h, detail views and inquiries 1 h), at most
+    `pins.maxPerView` (10) pins and `directory.maxSponsored` (2) ads per answer.
+  - `driver_activity_days`: one row per active phone per day, deleted after
+    `metrics.activityRetentionDays` (400) by the worker (`IntervalJob 'metrics'`).
+  - Directory searches use the facilities rate-limit group; the advertiser dashboard is capped at
+    366 days per request.
+  - Billing advertisers is out of scope (a later project); there is no payment provider yet.
 - **Map tiles**: request-weighted metering per device per day (`/usage/maps`), no
   server-side cache for MapTiler, private device cache, corridor-only prefetch (when allowed),
   budget hard stop, and a config flag (`TILE_SOURCE` / `TILE_DELIVERY`) to move to self-hosted
@@ -212,4 +224,5 @@ what the public pages say today:
 | 2026-11-30 | Phase 5 restriction sources (FHWA NBI, NYC DOT Low Bridges) downloaded without charge or key. Tolls are no longer priced for routes the safety layer rejects. | build |
 | 2026-12-06 | Phase 9 imagery: Google Maps Platform pricing list (Static Street View $7.00 / 1k after 10,000 free; metadata free), Street View Static usage, billing and policies read; Mapillary API v4 docs and Terms read (no fee stated; rate limits); MapTiler Satellite Hybrid map id read. `budgets.unitCostUsd.imagery` = $0.007 (upper bound). | build |
 | 2026-12-06 | Phase 11 port intelligence: no new vendor. No terminal status feed integrated (none has verified display rights; terminals' own pages are links). Costs are our own storage and egress, bounded by per-driver limits and 30-day raw retention. | build |
+| 2026-12-07 | Phase 12 sponsored locations, directory and metrics: no new vendor, no payment provider (billing out of scope). Organic places from an OSM export (rights entry unverified; ODbL question open). Costs are our own rows, bounded by dedupe windows, per-answer caps and 400-day activity retention. | build |
 | 2026-12-02 | Phase 8 cameras: NJDOT's NJ511 page and NJ.gov Legal Statement read (no fee, ~30 s refresh, no commercial re-display grant). No camera source is fetched yet (all LINK_ONLY), so there's no upstream cost. Proxy fetches are capped at one per camera per refresh interval fleet-wide, and metered. | build |

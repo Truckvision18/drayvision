@@ -49,6 +49,15 @@ import {
   type MapUsageResponse,
   type RouteRequest,
   type SponsoredListing,
+  type SponsoredListingDetail,
+  type AdvertiserCategory,
+  type DirectoryItem,
+  type DirectoryResponse,
+  type DriverContext,
+  type ServiceKind,
+  ADVERTISER_CATEGORY_TEXT,
+  DRIVER_CONTEXT_TEXT,
+  SponsoredInquiryCreateSchema,
   type TileConfig,
   type TrafficItem,
   type RouteResponse,
@@ -176,6 +185,62 @@ export function fakeApi(initial: TruckProfile[] = []) {
   let tile = tileConfigFixture('maptiler');
   const reports: HazardReport[] = [];
   const overlays = overlayFixtures();
+
+  // Phase 12: sponsored listings + the stops directory, with the server's context rule (a listing
+  // is only ever served in a context its category is mapped to) and labels.
+  let sponsoredRecords = sponsoredRecordFixtures();
+  let organicPlaces = organicFixtures();
+  const serve = (r: SponsoredRecord, context: DriverContext): SponsoredListing => ({
+    ...r,
+    label: 'Sponsored',
+    context,
+    why: `Sponsored · ${ADVERTISER_CATEGORY_TEXT[r.category]} — shown because you’re ${DRIVER_CONTEXT_TEXT[context].toLowerCase()}.`,
+  });
+  const servable = (context: DriverContext) => sponsoredRecords.filter((r) => FAKE_CONTEXT_CATEGORIES[context].includes(r.category));
+  const sponsoredPins = jest.fn(async (context: DriverContext, _bbox: [number, number, number, number]): Promise<SponsoredListing[]> => servable(context).map((r) => serve(r, context)));
+  const serviceSearch = jest.fn(async (input: { kind: ServiceKind; near: LngLat; q?: string | null; context?: DriverContext | null }): Promise<DirectoryResponse> => {
+    const allowed = FAKE_DIRECTORY_CONTEXTS[input.kind];
+    const context = input.context ?? allowed[0]!;
+    if (!allowed.includes(context)) throw new ApiError(400, { error: 'BAD_REQUEST', message: `A ${input.kind} search can’t be made in ${context}` });
+    const q = (input.q ?? '').toLowerCase();
+    const match = (text: string) => q.split(/\s+/).filter(Boolean).every((w) => text.toLowerCase().includes(w));
+    const organic = organicPlaces.filter((o) => o.kinds.includes(input.kind) && match(`${o.name} ${o.address ?? ''}`));
+    const ads = servable(context).filter((r) => r.services.includes(input.kind) && match(`${r.business_name} ${r.address}`)).slice(0, 2);
+    // Like the server: an ad never goes above a safety-relevant organic result (here: after the first organic one).
+    const items: DirectoryItem[] = [];
+    const firstSafe = organic.findIndex((o) => o.safety_relevant);
+    const anchor = Math.max(firstSafe, organic.length > 0 ? 0 : -1);
+    organic.forEach((o, i) => {
+      items.push(o);
+      if (i === anchor) for (const a of ads) items.push({ type: 'SPONSORED', rank: 0, distance_m: 1500, listing: serve(a, context) });
+    });
+    if (anchor < 0) for (const a of ads) items.push({ type: 'SPONSORED', rank: 0, distance_m: 1500, listing: serve(a, context) });
+    const results = items.map((it, i) => ({ ...it, rank: i + 1 }));
+    return {
+      kind: input.kind,
+      context,
+      query: input.q || null,
+      results,
+      organic_count: organic.length,
+      sponsored_count: ads.length,
+      message: organic.length === 0 ? (ads.length > 0 ? 'No places from our directory match here yet — the results shown are sponsored.' : 'Nothing found nearby yet.') : null,
+      attributions: organic.length > 0 ? ['© OpenStreetMap contributors'] : [],
+    };
+  });
+  const sponsoredListing = jest.fn(async (id: string, context: DriverContext): Promise<SponsoredListingDetail> => {
+    const r = servable(context).find((x) => x.id === id);
+    if (!r) throw new ApiError(404, { error: 'NOT_FOUND', message: `Sponsored listing ${id} not found` });
+    return {
+      listing: serve(r, context),
+      disclosure: 'Paid placement. It doesn’t change your route, safety checks or wait estimates. DrayVision never tells advertisers who you are or where you’ve been — they see totals only.',
+      attributes_note: '“Advertiser says” means the business told us and DrayVision hasn’t checked it yet.',
+    };
+  });
+  const sponsoredInquiry = jest.fn(async (id: string, input: { kind: 'CALL' | 'DIRECTIONS'; context: DriverContext }) => {
+    SponsoredInquiryCreateSchema.parse({ ...input, vehicle_state: 'PARKED' });
+    if (!servable(input.context).some((x) => x.id === id)) throw new ApiError(404, { error: 'NOT_FOUND', message: 'not found' });
+    return { recorded: true };
+  });
 
   // Phase 10: contributions, with the server's create rules (shared schemas: vehicle_state PARKED,
   // label / pin rules). A NEW contributor's work goes to moderation; an ESTABLISHED driver's
@@ -347,7 +412,10 @@ export function fakeApi(initial: TruckProfile[] = []) {
     facilityPreview,
     previewImageSource,
     facilities: jest.fn(async () => overlays.facilities),
-    sponsored: jest.fn(async () => overlays.sponsored),
+    sponsoredPins,
+    serviceSearch,
+    sponsoredListing,
+    sponsoredInquiry,
     route,
     listProfiles: jest.fn(async () => [...profiles]),
     createProfile: jest.fn(async (input: TruckProfileCreate) => {
@@ -437,6 +505,19 @@ export function fakeApi(initial: TruckProfile[] = []) {
         for (const id of Object.keys(details)) details[id] = { ...details[id]!, sharing: terms };
       },
     },
+    /** Phase 12 controls. */
+    sponsored: {
+      pins: sponsoredPins,
+      search: serviceSearch,
+      listing: sponsoredListing,
+      inquiry: sponsoredInquiry,
+      setRecords: (r: SponsoredRecord[]) => {
+        sponsoredRecords = r;
+      },
+      setOrganic: (o: OrganicItem[]) => {
+        organicPlaces = o;
+      },
+    },
     /** Phase 9: replace or add a facility preview the fake server returns. */
     setPreview: (p: DestinationPreview) => {
       previews[p.facility.id] = p;
@@ -504,6 +585,88 @@ export function trafficItem(over: Partial<TrafficItem> = {}): TrafficItem {
   };
 }
 
+/** The fake server's copy of the context rule (the real one is server config, never the app's). */
+export const FAKE_CONTEXT_CATEGORIES: Record<DriverContext, AdvertiserCategory[]> = {
+  FUEL_STOP: ['TRUCK_STOP', 'FUEL_CARD'],
+  PORT_MOVE: ['CONTAINER_YARD', 'CHASSIS_PROVIDER'],
+  FACILITY_VIEW: ['TRUCK_PARKING', 'REPAIR_SERVICE'],
+  BREAKDOWN: ['MOBILE_MECHANIC', 'TIRE_SERVICE'],
+  SERVICE_SEARCH: ['WAREHOUSE', 'TRUCK_SERVICE'],
+};
+const FAKE_DIRECTORY_CONTEXTS: Record<ServiceKind, DriverContext[]> = {
+  FUEL: ['FUEL_STOP'],
+  PARKING: ['SERVICE_SEARCH', 'FACILITY_VIEW'],
+  REPAIR: ['SERVICE_SEARCH', 'BREAKDOWN', 'FACILITY_VIEW'],
+  TIRE: ['SERVICE_SEARCH', 'BREAKDOWN'],
+  YARD: ['PORT_MOVE'],
+};
+
+/** A listing as stored (what the server serves adds the label, the context and why). */
+export type SponsoredRecord = Omit<SponsoredListing, 'label' | 'context' | 'why'>;
+export type OrganicItem = Extract<DirectoryItem, { type: 'ORGANIC' }>;
+
+const record = (id: string, category: AdvertiserCategory, services: ServiceKind[], name: string, over: Partial<SponsoredRecord> = {}): SponsoredRecord => ({
+  id,
+  advertiser_id: `adv-${id}`,
+  facility_id: null,
+  business_name: name,
+  category,
+  services,
+  location: { lng: -74.13, lat: 40.67 },
+  address: '200 Doremus Ave, Newark, NJ',
+  phone: '+1 973 555 0100',
+  website_url: 'https://example.com/',
+  description: null,
+  attributes: [{ key: 'TRUCK_PARKING_SPACES', value: 40, basis: 'ADVERTISER_DECLARED', verified_at: null, label: 'Advertiser says' }],
+  ...over,
+});
+
+/** One advertiser per category the driver-facing tests exercise. */
+export function sponsoredRecordFixtures(): SponsoredRecord[] {
+  return [
+    record('sp-yard', 'CONTAINER_YARD', ['YARD'], 'Harbor Chassis & Container Yard', {
+      attributes: [
+        { key: 'TRUCK_PARKING_SPACES', value: 40, basis: 'ADVERTISER_DECLARED', verified_at: null, label: 'Advertiser says' },
+        { key: 'OVERNIGHT_PARKING', value: true, basis: 'VERIFIED', verified_at: '2026-11-20T00:00:00.000Z', label: 'Verified by DrayVision 2026-11-20' },
+      ],
+      description: 'Chassis and empties, 24/7 gate.',
+    }),
+    record('sp-fuel', 'TRUCK_STOP', ['FUEL', 'PARKING'], 'Doremus Truck Stop'),
+    record('sp-mech', 'MOBILE_MECHANIC', ['REPAIR'], 'Roadside Mobile Mechanics', { attributes: [] }),
+    record('sp-tire', 'TIRE_SERVICE', ['TIRE'], 'Port Tire Service'),
+    record('sp-park', 'TRUCK_PARKING', ['PARKING'], 'Secure Truck Parking Newark'),
+    record('sp-svc', 'TRUCK_SERVICE', ['REPAIR', 'TIRE'], 'Newark Truck Service Center', {
+      attributes: [{ key: 'SERVICE_BAYS', value: 6, basis: 'ADVERTISER_DECLARED', verified_at: null, label: 'Advertiser says' }],
+    }),
+  ];
+}
+
+const organic = (id: string, kinds: ServiceKind[], name: string, distance_m: number, over: Partial<OrganicItem> = {}): OrganicItem => ({
+  type: 'ORGANIC',
+  rank: 1,
+  id,
+  name,
+  kinds,
+  location: { lng: -74.12, lat: 40.68 },
+  distance_m,
+  address: null,
+  attributes: [],
+  safety_relevant: false,
+  source: { name: 'OpenStreetMap', attribution: '© OpenStreetMap contributors' },
+  ...over,
+});
+
+/** Organic directory places (what our OSM-derived directory would hold). */
+export function organicFixtures(): OrganicItem[] {
+  return [
+    organic('osm-fuel-1', ['FUEL'], 'Doremus Diesel Plaza', 1000, { attributes: [{ key: 'DIESEL', value: true, basis: 'SOURCE', verified_at: null, label: 'From OpenStreetMap' }] }),
+    organic('osm-park-1', ['PARKING'], 'Port Newark Truck Lot', 2000, { safety_relevant: true }),
+    organic('osm-repair-1', ['REPAIR'], 'Corbin Truck Repair', 2000),
+    organic('osm-tire-1', ['TIRE', 'REPAIR'], 'Turnpike Tire & Truck', 3000),
+    organic('osm-yard-1', ['YARD'], 'Ocean Yard', 1500),
+  ];
+}
+
 export function overlayFixtures(): { restrictions: Hazard[]; traffic: TrafficItem[]; facilities: Facility[]; sponsored: SponsoredListing[] } {
   return {
     restrictions: [
@@ -553,7 +716,12 @@ export function overlayFixtures(): { restrictions: Hazard[]; traffic: TrafficIte
       },
     ],
     sponsored: [
-      { id: 'sp1', facility_id: null, title: 'Truck wash', location: { lng: -74.13, lat: 40.67 }, label: 'Sponsored', active_from: '2026-01-01T00:00:00.000Z', active_to: '2027-01-01T00:00:00.000Z' },
+      {
+        ...sponsoredRecordFixtures()[0]!,
+        label: 'Sponsored',
+        context: 'PORT_MOVE',
+        why: 'Sponsored · Container yard — shown because you’re planning a port move.',
+      },
     ],
   };
 }

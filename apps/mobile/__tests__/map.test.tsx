@@ -108,12 +108,12 @@ describe('layers: z-order and toggles', () => {
     await gps.park(); // cameras are parked-only
     fireEvent.press(screen.getByTestId('layers-button'));
     expect(screen.getByTestId('layers-panel')).toBeTruthy();
+    // (Sponsored pins also need a driver context — see __tests__/sponsored.test.tsx.)
     const cases: Array<[string, string]> = [
       ['hazards', 'dv-hazards'],
       ['traffic', 'dv-traffic'],
       ['cameras', 'dv-cameras'],
       ['facilities', 'dv-entrances'],
-      ['sponsored', 'dv-sponsored-pin'],
     ];
     for (const [toggle, layer] of cases) {
       const before = visibility(layer);
@@ -122,9 +122,6 @@ describe('layers: z-order and toggles', () => {
       fireEvent(screen.getByTestId(`toggle-${toggle}`), 'valueChange', before === 'visible');
       expect(visibility(layer)).toBe(before);
     }
-    // Every sub-layer of a group follows its toggle (e.g. sponsored pin AND its "Sponsored" label).
-    fireEvent(screen.getByTestId('toggle-sponsored'), 'valueChange', false);
-    expect(['dv-sponsored-pin', 'dv-sponsored-label'].map(visibility)).toEqual(['none', 'none']);
     (Dimensions.get as jest.Mock).mockRestore();
   });
 
@@ -140,13 +137,15 @@ describe('layers: z-order and toggles', () => {
       await new Promise<void>((r) => setTimeout(() => r(), 700));
     });
     expect(server.api.cameras).not.toHaveBeenCalled();
-    expect(server.api.sponsored).not.toHaveBeenCalled();
+    expect(server.api.sponsoredPins).not.toHaveBeenCalled();
     expect(server.api.restrictions).toHaveBeenCalled(); // safety layers are never gated
     await gps.park();
     expect(visibility('dv-cameras')).toBe('visible');
-    expect(visibility('dv-sponsored-pin')).toBe('visible');
     expect(screen.queryByTestId('layer-blocked-cameras')).toBeNull();
     await waitFor(() => expect(server.api.cameras).toHaveBeenCalledWith([-74.2, 40.6, -74.0, 40.8]));
+    // Parked, but nothing is being planned: no driver context, so no sponsored pins at all.
+    expect(visibility('dv-sponsored-pin')).toBe('none');
+    expect(server.api.sponsoredPins).not.toHaveBeenCalled();
   });
 
   it('fetches overlay data for the visible area, only for layers that are on', async () => {
@@ -156,10 +155,10 @@ describe('layers: z-order and toggles', () => {
     await waitFor(() => expect(server.api.restrictions).toHaveBeenCalledWith([-74.2, 40.6, -74.0, 40.8]));
     expect(server.api.traffic).toHaveBeenCalled();
     expect(server.api.facilities).toHaveBeenCalled();
-    expect(server.api.sponsored).toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByTestId('source-sponsored').props.data.features).toHaveLength(1));
-    expect(screen.getByTestId('source-sponsored').props.data.features[0].properties.label).toBe('Sponsored');
     expect(screen.getByTestId('source-hazards').props.data.features[0].properties.id).toBe('bridge-9');
+    // Sponsored pins need a driver context (a facility being planned): none here, so none fetched.
+    expect(server.api.sponsoredPins).not.toHaveBeenCalled();
+    expect(screen.getByTestId('source-sponsored').props.data.features).toHaveLength(0);
   });
 });
 
@@ -213,7 +212,7 @@ describe('usage analytics', () => {
 
   it('the debug panel shows this device’s sessions / requests / billable requests from the server', async () => {
     await boot();
-    fireEvent.press(screen.getByTestId('tab-settings'));
+    fireEvent.press(screen.getByTestId('my-truck-chip'));
     fireEvent.press(screen.getByTestId('open-map-usage'));
     await waitFor(() => expect(screen.getByTestId('usage-sessions-maptiler')).toHaveTextContent('3'));
     expect(screen.getByTestId('usage-requests-maptiler')).toHaveTextContent('120');

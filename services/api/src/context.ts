@@ -13,6 +13,8 @@ import type { TrafficService } from './providers/traffic/service.js';
 import type { CameraService } from './providers/cameras/service.js';
 import type { ContributionService } from './contributions/service.js';
 import type { PortService } from './ports/service.js';
+import type { SponsoredService } from './sponsored/service.js';
+import type { MetricsService } from './metrics/service.js';
 
 /** Everything a route handler needs. Built once at boot; fully injectable for tests. */
 export interface AppContext {
@@ -40,10 +42,19 @@ export interface AppContext {
   contributions: ContributionService;
   /** NY/NJ terminal directory, wait estimates and opt-in trip sharing (Phase 11). */
   ports: PortService;
+  /** Sponsored pins, the service directory, advertisers and their aggregate dashboard (Phase 12). */
+  sponsored: SponsoredService;
+  /** Product metrics: active drivers, repeat use, route sessions, sponsored events (Phase 12). */
+  metrics: MetricsService;
   /** Process environment (tile config reads deployment flags / keys from it). */
   env: NodeJS.ProcessEnv;
   build: { version: string; gitSha: string };
   /** Whether DB / cache are real external services (vs. in-memory stand-ins). */
   external: { db: boolean; cache: boolean };
   now: () => Date;
+  /**
+   * A fresh UUID for route, toll-estimate and validation ids. Injectable so a test can compare two
+   * apps' responses byte for byte (Phase 12: sponsored content on vs. off).
+   */
+  ids: () => string;
 }

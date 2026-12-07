@@ -31,14 +31,14 @@ export interface RightsEntry {
   notes: string;
 }
 
-export const RIGHTS_REGISTRY_VERSION = '2026-12-06.2';
+export const RIGHTS_REGISTRY_VERSION = '2026-12-06.3';
 
 export const rightsRegistry: readonly RightsEntry[] = [
   {
     id: 'osm',
     name: 'OpenStreetMap data (routing graph, base restrictions)',
     provider: 'OpenStreetMap contributors',
-    dataTypes: ['road network', 'tagged restrictions (maxheight, maxweight, hgv)'],
+    dataTypes: ['road network', 'tagged restrictions (maxheight, maxweight, hgv)', 'service places (truck fuel, parking, repair, tires) for the Phase 12 directory'],
     status: 'unverified',
     mayDisplay: true,
     mayCache: true,
@@ -48,7 +48,7 @@ export const rightsRegistry: readonly RightsEntry[] = [
     attribution: '© OpenStreetMap contributors',
     termsUrl: 'https://www.openstreetmap.org/copyright',
     notes:
-      'ODbL 1.0. Share-alike obligations may apply to derived databases we publicly use — confirm with counsel before mixing OSM-derived restrictions with proprietary data.',
+      'ODbL 1.0. Share-alike obligations may apply to derived databases we publicly use — confirm with counsel before mixing OSM-derived restrictions with proprietary data. Phase 12: directory results drawn from OSM places are shown with "© OpenStreetMap contributors"; the imported place file (data/services/places.json) is a derived database — confirm with counsel whether serving it counts as publicly using it before pilot.',
   },
   {
     id: 'maptiler',
@@ -210,6 +210,22 @@ export const rightsRegistry: readonly RightsEntry[] = [
     termsUrl: null,
     notes:
       'Requires a contributor licence in our Terms before collection starts: until then pilot/prod refuse collection and display (451). Phase 10 built the safeguards: faces and plates are blurred before anything is public (uploads refused until a detector is chosen), all photo metadata is stripped, unblurred originals are deleted unless a documented moderation need keeps them to a deletion date, and nothing is public until a moderator or independent drivers verify it. Phase 11 (port waits): reports and gate taps are kept without the account (anonymous observation, time rounded to 5 min); GPS is per-trip opt-in with explicit consent, only positions within the zone around the gate are accepted, only the computed gate wait is kept anonymously, and raw sessions / positions / unpaired taps are deleted after ports.tracking.rawRetentionDays (default 30). No individual trace is ever returned, shown to other drivers, sold, or shared with advertisers (they get aggregate port-area placement only). GPS gate times count only once ports.waits.minGpsTrips (3) trips are in the window.',
+  },
+  {
+    id: 'advertiser-listings',
+    name: 'Sponsored listings supplied by advertisers (business info, location, declared truck attributes)',
+    provider: 'Each advertiser',
+    dataTypes: ['business name, address, phone, website link', 'location', 'advertiser-declared truck attributes'],
+    status: 'unverified',
+    mayDisplay: true,
+    mayCache: true,
+    maxCacheTtlSeconds: null,
+    mayProxy: true,
+    mayStoreDerived: true,
+    attribution: null,
+    termsUrl: null,
+    notes:
+      'Phase 12. Display rights come from the advertising agreement, which does not exist yet: until counsel approves the agreement template (advertiser grants display of what they submit, confirms the claims are theirs, accepts the "Sponsored" label, context rules and aggregate-only reporting), pilot/prod serve no sponsored content. Declared truck attributes are shown as "Advertiser says" until DrayVision verifies them. Advertisers never receive driver-level or location data.',
   },
   {
     id: 'terminal-status-pages',

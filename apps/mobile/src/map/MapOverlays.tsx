@@ -11,13 +11,37 @@ import { beforeIdFor, geoJSONFor, LAYER_SPECS, type OverlayData } from './overla
  * whichever layer happens to mount last. Where the style has our anchors, each layer is also
  * pinned below the next anchor (`beforeId`).
  */
-export function MapOverlays({ data, visible, anchors }: { data: OverlayData; visible: LayerToggles; anchors: boolean }) {
+export function MapOverlays({
+  data,
+  visible,
+  anchors,
+  onSponsoredPress,
+}: {
+  data: OverlayData;
+  visible: LayerToggles;
+  anchors: boolean;
+  /** A sponsored pin was tapped (planning map): the screen shows its labelled detail. */
+  onSponsoredPress?: (listingId: string) => void;
+}) {
   return (
     <>
       {MAP_LAYER_ORDER.map((layer) => {
         const shown = layer === 'route' ? data.route !== null : visible[layer];
         return (
-          <GeoJSONSource key={layer} id={`dv-src-${layer}`} data={geoJSONFor(layer, data)} testID={`source-${layer}`}>
+          <GeoJSONSource
+            key={layer}
+            id={`dv-src-${layer}`}
+            data={geoJSONFor(layer, data)}
+            testID={`source-${layer}`}
+            {...(layer === 'sponsored' && onSponsoredPress
+              ? {
+                  onPress: (e: { nativeEvent: { features?: Array<{ properties?: Record<string, unknown> | null }> } }) => {
+                    const id = e.nativeEvent.features?.[0]?.properties?.id;
+                    if (typeof id === 'string') onSponsoredPress(id);
+                  },
+                }
+              : {})}
+          >
             {LAYER_SPECS[layer].map((spec) => (
               <Layer
                 key={spec.id}

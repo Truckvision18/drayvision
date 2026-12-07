@@ -202,17 +202,4 @@ export const WaitTimeObservationSchema = z.object({
 });
 export type WaitTimeObservation = z.infer<typeof WaitTimeObservationSchema>;
 
-/** Sponsored content is ALWAYS labelled "Sponsored" in the UI and never styled as a safety marker. */
-export const SponsoredListingSchema = z.object({
-  id: IdSchema,
-  facility_id: IdSchema.nullable(),
-  title: z.string().min(1),
-  location: LngLatSchema,
-  label: z.literal('Sponsored'),
-  active_from: IsoDateTimeSchema,
-  active_to: IsoDateTimeSchema,
-});
-export type SponsoredListing = z.infer<typeof SponsoredListingSchema>;
-
 export const FacilitiesResponseSchema = z.object({ facilities: z.array(FacilitySchema) });
-export const SponsoredResponseSchema = z.object({ listings: z.array(SponsoredListingSchema) });

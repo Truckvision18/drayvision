@@ -22,6 +22,7 @@ export const pilot: DeepPartial<AppConfig> = {
     'TOLLSMART_BASE_URL',
     'MAPILLARY_ACCESS_TOKEN',
     'NY511_API_KEY',
+    'METRICS_PSEUDONYM_KEY',
   ],
   budgets: {
     monthlyUsd: { total: 2_500 },

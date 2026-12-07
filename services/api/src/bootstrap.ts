@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { loadConfig, missingRequiredEnv, type AppConfig } from '../config/index.js';
 import { MemoryCache, type Cache } from './cache/cache.js';
@@ -29,6 +30,11 @@ import { TerminalDirectory } from './ports/directory.js';
 import { PortService } from './ports/service.js';
 import { createTerminalStatusProvider } from './ports/status.js';
 import { MemoryPortStore, PgPortStore } from './ports/store.js';
+import { ServicePlaces } from './sponsored/places.js';
+import { SponsoredService } from './sponsored/service.js';
+import { MemorySponsoredStore, PgSponsoredStore } from './sponsored/store.js';
+import { DEV_METRICS_PSEUDONYM_KEY, MetricsService } from './metrics/service.js';
+import { MemoryMetricsStore, PgMetricsStore } from './metrics/store.js';
 
 export class MissingEnvError extends Error {
   constructor(readonly missing: string[], env: string) {
@@ -90,6 +96,21 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
     cache,
     now,
   });
+  // Phase 12. Pilot / prod can't boot without METRICS_PSEUDONYM_KEY (requiredEnv); only dev / test
+  // fall back to a fixed key. An invalid service place file stops the boot.
+  const pseudonymKey = env.METRICS_PSEUDONYM_KEY || (config.environment === 'dev' || config.environment === 'test' ? DEV_METRICS_PSEUDONYM_KEY : null);
+  if (!pseudonymKey) throw new MissingEnvError(['METRICS_PSEUDONYM_KEY'], config.environment);
+  const sponsoredStore = pool ? new PgSponsoredStore(pool) : new MemorySponsoredStore();
+  const metrics = new MetricsService({ config, store: pool ? new PgMetricsStore(pool) : new MemoryMetricsStore(), events: sponsoredStore, cache, pseudonymKey, now });
+  const sponsored = new SponsoredService({
+    config,
+    repo,
+    store: sponsoredStore,
+    places: ServicePlaces.load(config.sponsored.directory.placeFiles),
+    cache,
+    measuredSince: () => metrics.measuredSince(),
+    now,
+  });
 
   return {
     config,
@@ -106,10 +127,13 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
     cameras,
     contributions,
     ports,
+    sponsored,
+    metrics,
     env,
     data,
     build: { version: readVersion(), gitSha: env.GIT_SHA ?? 'dev' },
     external: { db: !!env.DATABASE_URL, cache: useRedis },
     now,
+    ids: randomUUID,
   };
 }

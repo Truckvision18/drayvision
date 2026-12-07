@@ -104,7 +104,7 @@ also returns `dependencies.{db, cache, routing}`.
 
 ### API routes
 
-Public: `/health`, `/meter`, `/traffic?bbox=`, `/facilities[?bbox=]`, `/facilities/:id`, `/sponsored[?bbox=]`,
+Public: `/health`, `/meter`, `/traffic?bbox=`, `/facilities[?bbox=]`, `/facilities/:id`,
 `/tiles/style.json`, `/tiles/proxy/*`.
 
 Per account (see [Truck profiles](#truck-profiles)): `/profiles…`, `POST /route`,
@@ -131,9 +131,16 @@ parked only); opt-in trip sharing `POST /port-tracking/sessions`, `GET /port-tra
 `POST /port-tracking/sessions/:id/points`, `POST /port-tracking/sessions/:id/stop` (account).
 `GET /facilities/:id/preview?move=<moveId>` is Know Before You Go for one move at a terminal.
 
+Sponsored locations & stops directory (Phase 12): `GET /sponsored?context=&bbox=` (planning-map
+pins), `GET /services/search?kind=&near=lng,lat[&q=][&context=]`, `GET /sponsored/listings/:id?context=`,
+`POST /sponsored/listings/:id/inquiries` (parked only). Advertisers: `GET /advertiser` (dashboard
+page) and `GET /advertiser/dashboard[?from=&to=]` (their own totals only).
+
 Ops (need `x-ops-token` outside dev/test): `GET /meter`, `GET /traffic/feeds`, `GET /cameras/registry`, `GET /usage/maps`, `POST /safety/replay`,
 `GET /safety/validations?route_id=`, `GET|POST /review/hazard-reports…`, `/moderation/…` (Phase 10 queue,
-decisions, operator flags, log, maintenance), `GET /ports/directory`, `POST /ports/maintenance` (Phase 11).
+decisions, operator flags, log, maintenance), `GET /ports/directory`, `POST /ports/maintenance` (Phase 11),
+`/advertising/advertisers…`, `/advertising/listings…` (incl. `POST …/attributes/:key/verification`),
+`GET /advertising/events?from=&to=`, `GET /metrics/summary?month=`, `POST /metrics/maintenance` (Phase 12).
 
 Every request and response body is defined once in `packages/shared` as a zod schema, and the
 TypeScript types are derived from it. Every error is `{ error: CODE, message }` (`ApiErrorSchema`).
@@ -174,7 +181,8 @@ SDK is added, or if anything outside `src/map/` imports the SDK.
 - traffic incidents
 - cameras (parked only)
 - facilities and truck entrances
-- sponsored pins (purple, labelled "Sponsored")
+- sponsored pins (purple; planning map only, parked only, and only in a driver context; the pin
+  label and its detail page say "Sponsored")
 
 Every layer is always mounted in that order, and toggles only change visibility. The API also
 appends `dv-anchor-*` layers to the style, and each overlay is pinned below the next anchor.
@@ -265,9 +273,76 @@ as inches typed into a metres field.
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
 
+## Phase 12: sponsored locations & advertisers
+
+Advertisers fund the free app, inside the ground rules: every sponsored item is **labelled**,
+**contextual**, shown on **planning / parked surfaces only**, and **never an input** to a route, a
+safety result or a wait estimate.
+
+**The app.** Tabs are **Map · Navigate · Before You Go · Ports · Stops · Reports**. Truck profiles
+open from the **My Truck** chip in the header.
+
+- **Contextual inventory** (`sponsored.contextCategories`, server config). A sponsored listing is
+  served only in a driver context its category is mapped to:
+
+  | Driver context | Advertiser categories |
+  |---|---|
+  | Planning a fuel stop (`FUEL_STOP`) | Truck stops, fuel cards |
+  | Approaching / planning a port move (`PORT_MOVE`) | Container yards, chassis providers |
+  | Viewing a warehouse / facility (`FACILITY_VIEW`) | Truck parking, repair services |
+  | Reporting a breakdown, parked (`BREAKDOWN`) | Mobile mechanics, tire companies |
+  | Searching for facilities / services (`SERVICE_SEARCH`) | Warehouses, truck service providers |
+
+  The rule is enforced in the store query and checked again in the service; out-of-context
+  placement is a bug and throws. Every driver route requires the context. The app never picks
+  categories: it sends the context it is in (the facility being planned on the map, the search
+  kind in Stops, Breakdown help).
+- **Surfaces.**
+  - *Sponsored map pins*: purple, unlike any safety or facility marker; planning map only, and
+    only while a facility is being planned (port terminal → port move, fuel → fuel stop, other
+    → facility visit). The pin label and the detail page say "Sponsored". The navigation and
+    facility maps never show them.
+  - *Stops & services directory* (Stops tab, parked only): fuel, parking, repair, tires and yards
+    near the truck. Organic places come from `data/services` (see its README, ships empty) with
+    attribution. At most `maxSponsored` (2) sponsored results, each labelled, and never ranked
+    above a safety-relevant place (legal truck parking, rest areas) or an organic result at least
+    `clearlyMoreRelevantRatio` (1.5×) as relevant. The app shows the server's order unchanged.
+  - *Advertiser detail page*: business info, location, truck details (parking spaces, overnight,
+    service bays…). Each detail says who says so: "Advertiser says" until ops verify it
+    (`POST /advertising/listings/:id/attributes/:key/verification` → "Verified by DrayVision
+    <date>"). Call and Directions are counted; Directions plans an ordinary, safety-validated
+    truck route; Website is a plain link.
+  - *Breakdown help* (Reports tab, parked): opens Stops on repair and tire services in the
+    `BREAKDOWN` context.
+- **Never an input.** `sponsored/` imports nothing from routing, safety, ports, tolls or traffic,
+  and none of those import `sponsored/` or `metrics/` (scaffold test). The influence acceptance
+  test plans routes, validates safety and reads wait estimates with sponsored content enabled,
+  disabled and absent, and gets byte-identical responses.
+- **Metrics pipeline** (`services/api/src/metrics`, `008_sponsored.sql`), measured from the
+  moment the migration ran (`measured_since`):
+  - Monthly active drivers and repeat-usage rate: one row per pseudonymous phone per active day.
+    The pseudonym is an HMAC with `METRICS_PSEUDONYM_KEY` and the month, so it can't be linked
+    across months. Rows are deleted after `metrics.activityRetentionDays` (400).
+  - Route sessions (`POST /route`, not reroutes).
+  - Sponsored impressions, detail views and inquiries: listing, advertiser, kind, context and the
+    hour only. No account, device, position or session is stored with them; a phone counts once
+    per listing per window (`sponsored.dedupe`) through a short-lived cache marker. Events from
+    `nonBillableDeviceIds` are kept but not billable.
+- **Advertiser dashboard** (`GET /advertiser`): the advertiser's own impressions, detail views
+  and inquiries, as totals by day and by listing. Never driver-level data. The summary,
+  definitions and notes say only what was measured. Billing is out of scope: billable events are
+  recorded accurately for a later invoicing project.
+- **Honesty rule.** `GET /metrics/summary` reports only measured numbers, with
+  `measured_since` and whether the month is complete. Until the Phase 14 gate records an
+  assessment from real numbers (`metrics.freeModelAssessment`), it says the free model is **not
+  assessed** and is not described as self-sustaining.
+- **Fail-closed until decided**: pilot / prod serve no sponsored content until counsel approves
+  the advertising agreement (`advertiser-listings` rights entry unverified), and the advertiser
+  dashboard answers `501` there until advertiser sign-in exists.
+
 ## Phase 11: NY/NJ port intelligence (the pilot)
 
-The pilot market starts where the plan says: the NY/NJ terminals. In the app this is the **Port**
+The pilot market starts where the plan says: the NY/NJ terminals. In the app this is the **Ports**
 tab, which replaces the Facilities tab (the facility map is its **Map** segment).
 
 - **Terminal directory** (`data/ports/terminals.json`, see its README). Each terminal is a
@@ -486,7 +561,8 @@ The driver sees the right entrance, and what it looks like, before starting the 
   - Authorized cameras show their image with its timestamp in large type. Link-out cameras
     show name, location and conditions, plus **Open official camera page**, with no image.
 - **One parked-only gate** (`apps/mobile/src/safety/parkedGate.tsx`) is used by cameras,
-  previews, uploads (reports), sponsored content and profile editing:
+  previews, uploads (reports), sponsored content, the stops directory (Phase 12) and profile
+  editing:
   - A gated surface is open only while the phone reports the truck **parked**. Unknown motion
     counts as moving.
   - An active navigation session that isn't parked shows the navigation UI only.
@@ -643,6 +719,17 @@ The driver sees the right entrance, and what it looks like, before starting the 
   carry no account. The k-anonymity floor and weighting limit the effect.
 - The gate-dwell heuristic measures from the first position within 800 m of the gate to the
   first within 75 m. Staging inside 800 m that isn't the gate line counts as waiting.
+- Phase 12: no sponsored content is served in pilot / prod until counsel approves the advertising
+  agreement and `advertiser-listings` is verified. Advertiser sign-in isn't built: the dashboard
+  uses a dev-only `x-advertiser-id` header and answers `501` elsewhere.
+- Phase 12: `data/services/places.json` ships empty, and OSM-derived places stay hidden in pilot /
+  prod until the `osm` entry is verified and counsel answers the ODbL derived-database question.
+- Phase 12 metrics count phones, not people (no sign-in): a driver with two phones counts twice.
+  Sponsored events need the app's device id (requests without one aren't counted), and the
+  once-per-window dedupe keeps a hashed device marker in the cache for that window.
+- Phase 12: with no safety-relevant organic place and none at least 1.5× as relevant, a sponsored
+  result can be first in the directory (labelled). Directory search and sponsored inquiries are
+  parked only.
 - The production camera registry (`data/cameras/registry.json`) has **no cameras**: the
   pilot shows none until each one is registered with its rights evidence. The 511NY camera
   inventory feed needs the 511NY key and its documentation, which are sent on approval, before
@@ -659,7 +746,7 @@ gate needs at least the following:_
 - [ ] Every rights registry entry in use is `verified` (pilot/prod refuse others)
 - [ ] `docs/COSTS.md` planning range replaced by Phase 13 metered actuals
 - [ ] Restriction dataset version stamped on every route and visible in `/health`
-- [ ] Parked-only gate (Phase 8) verified on real devices, iOS and Android: cameras, previews, uploads and sponsored content are all unavailable while moving
+- [ ] Parked-only gate (Phase 8) verified on real devices, iOS and Android: cameras, previews, uploads, sponsored content and the stops directory are all unavailable while moving
 - [ ] Every camera shown is in the camera rights registry with its evidence; `AUTHORIZED_EMBED` only with written authorization on file
 - [ ] Mapillary: official logo shown with every image, and counsel confirms our use fits Terms §12 (commercial use) → `mapillary` rights entry verified
 - [ ] Google Street View fallback: Google's written confirmation of pass-through serving (`imagery.google.proxyApprovalRef`) and counsel sign-off on the own-screen display (Terms §3.2.3(e)), or the fallback stays off
@@ -670,3 +757,6 @@ gate needs at least the following:_
 - [ ] Phase 10: contributor licence in the published Terms → `driver-contributions` verified; App Store / Play privacy labels list photos and precise location
 - [ ] Phase 10: no-photo zones sourced (military installations near the port, secure terminal areas)
 - [ ] Phase 10: on real devices, the camera never opens while moving or inside a no-photo zone
+- [ ] Phase 12: advertising agreement approved by counsel → `advertiser-listings` verified; advertiser sign-in built (dashboard answers 501 until then)
+- [ ] Phase 12: organic directory places sourced (`data/services`), `osm` verified and the ODbL derived-database question answered
+- [ ] Phase 12: free-model assessment made from real numbers (`GET /metrics/summary`: active drivers, repeat usage, verified advertiser demand) and recorded in `metrics.freeModelAssessment`

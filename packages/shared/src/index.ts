@@ -10,6 +10,7 @@ export * from './contribution.js';
 export * from './preview.js';
 export * from './camera.js';
 export * from './port.js';
+export * from './sponsored.js';
 export * from './traffic.js';
 export * from './toll.js';
 export * from './health.js';
