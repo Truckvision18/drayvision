@@ -17,7 +17,7 @@ import {
   type CameraRegistryEntry,
   type CameraRegistryFile,
 } from '../src/rights/cameras.js';
-import { testApp } from './helpers.js';
+import { PROD_BUDGET, testApp } from './helpers.js';
 
 /**
  * Phase 8 acceptance (API side): rights registry first, cameras second; LINK_ONLY is a link-out
@@ -57,7 +57,7 @@ describe('rights registry first, cameras second', () => {
   it('pilot / prod refuse to load mock cameras', () => {
     expect(() => loadCameraRegistry(['data/cameras/registry.dev.json'], { environment: 'pilot', minRefreshIntervalSeconds: 30 })).toThrow(/mock source "mock" may not be loaded in pilot/);
     expect(loadConfig('pilot', {}, {}).cameras.registryFiles).toEqual(PRODUCTION_CAMERA_REGISTRY_FILES);
-    expect(loadConfig('prod', {}, {}).cameras.registryFiles).toEqual(PRODUCTION_CAMERA_REGISTRY_FILES);
+    expect(loadConfig('prod', PROD_BUDGET, {}).cameras.registryFiles).toEqual(PRODUCTION_CAMERA_REGISTRY_FILES);
   });
 
   it('enforces the evidence rules at load: AUTHORIZED_EMBED needs who + terms + an image source; LINK_ONLY needs its official page and no image', () => {
@@ -394,9 +394,9 @@ describe('device load never raises the source polling rate', () => {
 
 describe('budget hard stop', () => {
   it('serves the last good image (with its own time) instead of calling the source', async () => {
-    const config = loadConfig('test', { budgets: { monthlyUsd: { cameras: 1 }, unitCostUsd: { cameras: 1 } } }, {});
+    const config = loadConfig('test', { budgets: { monthlyUsd: { cameras: 0.8 }, unitCostUsd: { cameras: 1 } } }, {});
     const h = harness({ config });
-    expect((await h.services[0]!.still('mock:north-a')).status).toBe('OK'); // 1 call = budget reached
+    expect((await h.services[0]!.still('mock:north-a')).status).toBe('OK'); // 1 call = 125 % of budget = the hard stop
     h.advance(31_000);
     const again = await h.services[0]!.still('mock:north-a');
     expect(again).toMatchObject({ status: 'OK', timestamp: new Date(h.now - 31_000).toISOString() });

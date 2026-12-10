@@ -40,7 +40,19 @@ const profileSnapshot = (p: CompleteTruckProfile): SafetyValidationLog['profile'
 export async function validateAndLog(ctx: AppContext, a: ValidateArgs): Promise<SafetyResult> {
   const now = ctx.now();
   const dataset = ctx.data.restrictions.current;
-  const result = validateRoute(a.geometry, a.profile, dataset, ctx.config.safety, now, ctx.ids());
+  let result: SafetyResult;
+  try {
+    result = validateRoute(a.geometry, a.profile, dataset, ctx.config.safety, now, ctx.ids());
+  } catch (e) {
+    // Phase 13: the top-severity alert in the system. The route is not served (the error propagates).
+    void ctx.alerts.raise({
+      kind: 'SAFETY_VALIDATION_ERROR',
+      key: 'validator',
+      summary: `The safety validator failed; no route was served. ${e instanceof Error ? e.message : String(e)}`,
+      details: { route_id: a.routeId, restrictions_version: dataset.version, error: e instanceof Error ? e.message : String(e) },
+    });
+    throw e;
+  }
   const entry: SafetyValidationLog = {
     validation_id: result.validation_id,
     route_id: a.routeId,
@@ -56,7 +68,14 @@ export async function validateAndLog(ctx: AppContext, a: ValidateArgs): Promise<
   };
   try {
     await ctx.validations.record(entry);
-  } catch {
+  } catch (e) {
+    // A validation that can't be recorded can't be replayed: a validation outage (CRITICAL).
+    void ctx.alerts.raise({
+      kind: 'SAFETY_VALIDATION_ERROR',
+      key: 'validation-log',
+      summary: 'Safety validations cannot be recorded (validation outage); no route is served until they can.',
+      details: { route_id: a.routeId, error: e instanceof Error ? e.message : String(e) },
+    });
     throw new HttpError(503, 'SAFETY_LOG_UNAVAILABLE', 'Route safety checks could not be recorded right now, so no route is offered. Try again shortly.');
   }
   return result;

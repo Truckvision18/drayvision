@@ -19,6 +19,12 @@ RUN ./node_modules/.bin/tsc -b packages/shared services/api \
 FROM node:22-alpine
 ENV NODE_ENV=production DRAYVISION_ROOT=/app
 WORKDIR /app
+# Phase 13: the worker's daily backups and restore drills run pg_dump / pg_restore, which must be at
+# least the server's major version (postgis/postgis:16). The Alpine package name is not verified
+# from this repo's build environment (docs/COSTS.md): the version check makes a wrong name or a
+# missing tool fail the image build instead of the first backup.
+RUN apk add --no-cache postgresql16-client \
+ && pg_dump --version && pg_restore --version
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/package.json ./
 COPY --from=build /app/packages/shared/package.json packages/shared/
@@ -27,10 +33,13 @@ COPY --from=build /app/services/api/package.json services/api/
 COPY --from=build /app/services/api/dist services/api/dist
 COPY --from=build /app/services/api/migrations services/api/migrations
 # Data (restrictions/facilities manifests) and routing data-version are mounted at runtime.
-# var/contributions is a writable volume (Phase 10 photos); a new named volume takes this ownership.
-RUN mkdir -p data services/routing var/contributions && chown -R node:node var
+# var/contributions (Phase 10 photos) and var/backups (Phase 13) are writable volumes; a new named
+# volume takes this ownership.
+RUN mkdir -p data services/routing var/contributions var/backups && chown -R node:node var
 USER node
 EXPOSE 8080
-HEALTHCHECK --interval=10s --timeout=3s --retries=10 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+# Healthy = ready: the startup sequence passed (config, keys, DB, routing + extract version,
+# rights, safety). /ready is 503 until then and whenever a re-check fails.
+HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=10 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:8080/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 CMD ["node", "services/api/dist/src/server.js"]

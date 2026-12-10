@@ -125,7 +125,15 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
     reason: 'initial' | 'reroute',
     exclude: LngLat[],
   ): Promise<Computed> {
-    const engineRoutes = await providers.routing.route({ origin, destination, profile, alternates: config.routing.alternates, exclude });
+    let engineRoutes: Awaited<ReturnType<typeof providers.routing.route>>;
+    try {
+      engineRoutes = await providers.routing.route({ origin, destination, profile, alternates: config.routing.alternates, exclude });
+    } catch (e) {
+      // The engine itself failed (not "no truck-legal route"): re-check readiness right away, so a
+      // dead routing engine turns the API not-ready (and alerts) instead of failing route by route.
+      if (!(e instanceof HttpError && e.statusCode === 422)) ctx.readiness.recheckSoon();
+      throw e;
+    }
     const candidates: Computed['candidates'] = [];
     for (const [i, engine] of engineRoutes.entries()) {
       const route_id = ctx.ids();

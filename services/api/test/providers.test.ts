@@ -117,7 +117,14 @@ describe('Valhalla adapter', () => {
 
   it('reports the dated extract as graph version, falling back to tileset mtime', async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ tileset_last_modified: 1_767_225_600 })));
-    expect(await new ValhallaRouting(valhallaOpts(fetchImpl)).status()).toEqual({ up: true, graphVersion: '2026-11-01' });
-    expect(await new ValhallaRouting(valhallaOpts(fetchImpl, 'not-built')).status()).toEqual({ up: true, graphVersion: '2026-01-01T00:00:00.000Z' });
+    expect(await new ValhallaRouting(valhallaOpts(fetchImpl)).status()).toEqual({ up: true, graphVersion: '2026-11-01', engineVersion: null, tilesetLastModified: 1_767_225_600 });
+    expect(await new ValhallaRouting(valhallaOpts(fetchImpl, 'not-built')).status()).toEqual({ up: true, graphVersion: '2026-01-01T00:00:00.000Z', engineVersion: null, tilesetLastModified: 1_767_225_600 });
+  });
+
+  it('reports the engine version and tile-set time from /status (docs/docs/api/status.md)', async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ version: '3.5.1', tileset_last_modified: 1_767_225_600, available_actions: ['route', 'status'] })));
+    expect(await new ValhallaRouting(valhallaOpts(fetchImpl)).status()).toEqual({ up: true, graphVersion: '2026-11-01', engineVersion: '3.5.1', tilesetLastModified: 1_767_225_600 });
+    const down = vi.fn(async () => new Response('', { status: 503 }));
+    expect(await new ValhallaRouting(valhallaOpts(down)).status()).toEqual({ up: false, graphVersion: null, engineVersion: null, tilesetLastModified: null });
   });
 });

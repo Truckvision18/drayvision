@@ -32,7 +32,7 @@ import { interleave, relevance, type OrganicScored, type Scored } from '../src/s
 import { SponsoredService } from '../src/sponsored/service.js';
 import { MemorySponsoredStore, type SponsoredStore } from '../src/sponsored/store.js';
 import { MemoryProfileRepository } from '../src/profiles/repo.js';
-import { auth, createProfile, DEPARTURE, destination, facility, hazard, origin, sequentialIds, testApp, testContext } from './helpers.js';
+import { auth, createProfile, DEPARTURE, destination, facility, hazard, origin, PROD_BUDGET, sequentialIds, testApp, testContext } from './helpers.js';
 import { CATEGORY_SERVICES, listingInput, NEAR_PORT, phone, PORT_BBOX, seedAdvertiser, seedEveryCategory, seedListing } from './sponsoredFixtures.js';
 
 const FUEL: AdvertiserCategory[] = ['TRUCK_STOP', 'FUEL_CARD'];
@@ -506,7 +506,7 @@ describe('Phase 12 acceptance: dashboard aggregates reconcile with raw events; n
     const pilot = testApp({ config: { environment: 'pilot' } as never, env: { OPS_TOKEN: 'secret' } });
     expect((await pilot.app.inject({ url: '/metrics/summary' })).statusCode).toBe(401);
     expect((await pilot.app.inject({ url: '/advertising/events?from=2026-11-01&to=2026-11-02' })).statusCode).toBe(401);
-    for (const env of ['pilot', 'prod'] as const) expect(missingRequiredEnv(loadConfig(env, {}, {}), {})).toContain('METRICS_PSEUDONYM_KEY');
+    for (const env of ['pilot', 'prod'] as const) expect(missingRequiredEnv(loadConfig(env, PROD_BUDGET, {}), {})).toContain('METRICS_PSEUDONYM_KEY');
   });
 
   it('honesty: the free model is not described as self-sustaining until the go-live gate assesses it', async () => {

@@ -137,6 +137,8 @@ export class TrafficPoller {
         const error = e instanceof Error ? e.message : String(e);
         await this.store.putHealth(feed.id, { ...health, last_attempt_at: attempt, last_error: error, provides: [...adapter.provides], disabled_reason: null });
         report.failed.push({ feed: feed.id, error });
+        // The calls were already counted (and priced) above; this only feeds the error rate.
+        this.deps.meter.recordError('feeds511', true);
         this.deps.log?.('traffic feed poll failed', { feed: feed.id, error });
       }
     }

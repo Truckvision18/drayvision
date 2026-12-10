@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FacilitySchema, type Facility } from '@drayvision/shared';
@@ -42,6 +43,11 @@ export interface DataBundle {
   routingRegion: string;
   /** Engine version the tiles were built for, e.g. "3.9.1". */
   routingEngineVersion: string | null;
+  /**
+   * Phase 13: sha256 of data-version.json as loaded at startup (null = none). Readiness fails if
+   * the file changes under a running process: the engine may now serve a graph it didn't record.
+   */
+  routingDataVersionSha256: string | null;
 }
 
 export function loadData(config: AppConfig): DataBundle {
@@ -57,5 +63,6 @@ export function loadData(config: AppConfig): DataBundle {
     routingGraphVersion: rv?.osmExtractDate ?? 'not-built',
     routingRegion: rv?.region ?? 'not-built',
     routingEngineVersion: rv?.valhallaVersion ?? null,
+    routingDataVersionSha256: existsSync(rvFile) ? createHash('sha256').update(readFileSync(rvFile)).digest('hex') : null,
   };
 }

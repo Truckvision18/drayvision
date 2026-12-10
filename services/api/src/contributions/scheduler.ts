@@ -24,6 +24,9 @@ export class MaintenanceScheduler {
     intervalSeconds: number;
     now: () => Date;
     log: (msg: string, extra?: Record<string, unknown>) => void;
+    /** Phase 13: persist the deletion report / alert on failure. */
+    onResult?: (r: MaintenanceReport) => Promise<void> | void;
+    onFailure?: (error: string) => Promise<void> | void;
   }) {
     this.job = new IntervalJob({
       name: 'contributions',
@@ -33,6 +36,8 @@ export class MaintenanceScheduler {
       intervalSeconds: deps.intervalSeconds,
       now: deps.now,
       log: deps.log,
+      ...(deps.onResult ? { onResult: deps.onResult } : {}),
+      ...(deps.onFailure ? { onFailure: deps.onFailure } : {}),
     });
   }
 

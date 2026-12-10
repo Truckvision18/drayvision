@@ -60,6 +60,9 @@ export class CameraRightsDeniedError extends HttpError {
 }
 
 const SEVERITY_RANK = { UNKNOWN: -1, MINOR: 0, MODERATE: 1, MAJOR: 2 } as const;
+/** Phase 13: per-source last attempt / last success (health, stale-source alerts). */
+const SOURCE_HEALTH_TTL_S = 7 * 86_400;
+const sourceKey = (sourceId: string, what: 'attempt' | 'ok'): string => `camera:source:${sourceId}:${what}`;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const inBox = (b: BBox, p: { lng: number; lat: number }) => p.lng >= b[0] && p.lng <= b[2] && p.lat >= b[1] && p.lat <= b[3];
 
@@ -113,8 +116,37 @@ export class CameraService {
     return { disabledSources: this.cfg.disabledSources };
   }
 
+  /**
+   * The camera's refresh interval now. Phase 13 budget ladder step 3 (CAMERA_REFRESH_SLOWED)
+   * multiplies it by `budgets.cameraRefreshSlowdownFactor` — but never past the image-age limit,
+   * so a slowed camera still shows a current image rather than going STALE between refreshes.
+   */
+  private intervalS(cam: { refresh_interval_s: number }): number {
+    if (!this.deps.meter.isDegraded('CAMERA_REFRESH_SLOWED')) return cam.refresh_interval_s;
+    const slowed = Math.round(cam.refresh_interval_s * this.deps.config.budgets.cameraRefreshSlowdownFactor);
+    return Math.max(cam.refresh_interval_s, Math.min(slowed, this.cfg.maxImageAgeSeconds));
+  }
+
   get registryVersion(): string {
     return this.deps.registry.version;
+  }
+
+  /**
+   * Phase 13 health: each source with embeddable cameras — its last successful and last attempted
+   * image fetch (shared across instances). STALE: fetches are being attempted but none has
+   * succeeded for `staleSeconds`. IDLE: nobody has asked for its images lately.
+   */
+  async sourceHealth(staleSeconds: number): Promise<Array<{ source_id: string; status: 'OK' | 'STALE' | 'IDLE'; last_success_at: string | null; last_attempt_at: string | null }>> {
+    const embedSources = new Set(this.deps.registry.entries.filter((c) => c.rights_status === 'AUTHORIZED_EMBED').map((c) => c.source));
+    const now = this.deps.now().getTime();
+    const out = [];
+    for (const id of [...embedSources].sort()) {
+      const [attempt, ok] = await Promise.all([this.deps.cache.get(sourceKey(id, 'attempt')).catch(() => null), this.deps.cache.get(sourceKey(id, 'ok')).catch(() => null)]);
+      const recentAttempt = attempt !== null && now - Date.parse(attempt) <= staleSeconds * 1000;
+      const status = !recentAttempt ? 'IDLE' : ok === null || now - Date.parse(ok) > staleSeconds * 1000 ? 'STALE' : 'OK';
+      out.push({ source_id: id, status, last_success_at: ok, last_attempt_at: attempt } as const);
+    }
+    return out;
   }
 
   /** Ops view of the registry (evidence included). */
@@ -205,7 +237,7 @@ export class CameraService {
       ...base,
       display: 'EMBED',
       still_url: `${baseUrl}/cameras/${encodeURIComponent(c.camera_id)}/still`,
-      refresh_interval_s: c.refresh_interval_s,
+      refresh_interval_s: this.intervalS(c),
       official_page_url: c.official_page_url,
     };
   }
@@ -249,7 +281,7 @@ export class CameraService {
     }
     const rec = await pending;
     if (!rec) {
-      return { status: 'UNAVAILABLE', camera_id: cam.camera_id, message: 'No current image from this camera right now.', retry_after_s: Math.min(cam.refresh_interval_s, 60) };
+      return { status: 'UNAVAILABLE', camera_id: cam.camera_id, message: 'No current image from this camera right now.', retry_after_s: Math.min(this.intervalS(cam), 60) };
     }
     return this.present(cam, d.source, rec);
   }
@@ -257,7 +289,8 @@ export class CameraService {
   /** Fetch a new still, if this instance may (the camera's lease, the source's limit, the budget). */
   private async refresh(cam: AuthorizedEmbedCamera, source: CameraSourceEntry): Promise<StoredStill | null> {
     const { cache, meter, now } = this.deps;
-    const won = await cache.setIfAbsent(leaseKey(cam.camera_id), this.owner, cam.refresh_interval_s).catch(() => false);
+    const interval = this.intervalS(cam);
+    const won = await cache.setIfAbsent(leaseKey(cam.camera_id), this.owner, interval).catch(() => false);
     if (!won) return this.awaitPeer(cam);
     if (!(await this.claimSourceSlot(source))) return this.lastGood(cam);
     if (meter.budgetState('cameras') === 'hard-stop') return this.lastGood(cam);
@@ -266,6 +299,7 @@ export class CameraService {
     const at = now();
     this.fetchLog.push({ camera: cam.camera_id, at: at.getTime() });
     meter.recordCall('cameras');
+    await cache.set(sourceKey(source.id, 'attempt'), at.toISOString(), SOURCE_HEALTH_TTL_S).catch(() => undefined);
     try {
       const img = await adapter.fetchStill(cam, { fetch: this.deps.fetchImage, now, timeoutMs: this.cfg.fetchTimeoutMs, maxBytes: this.cfg.maxImageBytes });
       if (img.body.length === 0 || img.body.length > this.cfg.maxImageBytes) throw new Error(`image of ${img.body.length} bytes refused`);
@@ -276,10 +310,12 @@ export class CameraService {
         retrieved_at: at.toISOString(),
       };
       const json = JSON.stringify(rec);
-      await cache.set(stillKey(cam.camera_id), json, cam.refresh_interval_s).catch(() => undefined);
-      await cache.set(lastKey(cam.camera_id), json, this.cfg.maxImageAgeSeconds + cam.refresh_interval_s).catch(() => undefined);
+      await cache.set(stillKey(cam.camera_id), json, interval).catch(() => undefined);
+      await cache.set(lastKey(cam.camera_id), json, this.cfg.maxImageAgeSeconds + interval).catch(() => undefined);
+      await cache.set(sourceKey(source.id, 'ok'), at.toISOString(), SOURCE_HEALTH_TTL_S).catch(() => undefined);
       return rec;
     } catch (e) {
+      meter.recordError('cameras', true); // provider error rates (Phase 13); the attempt was counted above
       this.deps.log?.('camera still fetch failed', { camera: cam.camera_id, error: e instanceof Error ? e.message : String(e) });
       return this.lastGood(cam);
     }
@@ -328,8 +364,9 @@ export class CameraService {
         message: 'The newest image from this camera is out of date, so it is not shown.',
       };
     }
-    let next = retrieved + cam.refresh_interval_s * 1000;
-    if (next < nowMs + 5_000) next = nowMs + Math.min(cam.refresh_interval_s, 30) * 1000;
+    const interval = this.intervalS(cam);
+    let next = retrieved + interval * 1000;
+    if (next < nowMs + 5_000) next = nowMs + Math.min(interval, 30) * 1000;
     return {
       status: 'OK',
       camera_id: cam.camera_id,

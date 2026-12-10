@@ -45,8 +45,11 @@ export interface RoutingProvider {
   };
   /** Candidates, engine's best first. Throws NoRouteError (422) when no truck-legal route exists. */
   route(req: EngineRouteRequest): Promise<EngineRoute[]>;
-  /** Graph version (OSM extract date) or null if unknown. */
-  status(): Promise<{ up: boolean; graphVersion: string | null }>;
+  /**
+   * Graph version (OSM extract date) or null if unknown. Phase 13: what the engine itself reports —
+   * its software version and when its tile set was last modified — when it reports them.
+   */
+  status(): Promise<{ up: boolean; graphVersion: string | null; engineVersion?: string | null; tilesetLastModified?: number | null }>;
 }
 
 export interface BinaryResource {

@@ -15,6 +15,8 @@ export interface Repository {
   /** Phase 10: a moderated driver note joins the facility's notes. */
   addNote(facilityId: string, note: FacilityNote): Promise<Facility>;
   ping(): Promise<boolean>;
+  /** Phase 13: the newest migration applied (schema_migrations), or null without a database. */
+  schemaVersion(): Promise<string | null>;
   close(): Promise<void>;
 }
 
@@ -56,6 +58,10 @@ export class MemoryRepository implements Repository {
 
   async ping(): Promise<boolean> {
     return true;
+  }
+
+  async schemaVersion(): Promise<string | null> {
+    return null;
   }
 
   async close(): Promise<void> {}

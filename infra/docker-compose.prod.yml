@@ -1,0 +1,147 @@
+# Production stack (Phase 13): the pilot stack (infra/docker-compose.pilot.yml) with everything
+# separate — project name, env file, keys, volumes, budget:
+#
+#   cp infra/env/prod.env.example .env.prod      # PROD keys (DRAYVISION_KEYS_ENV=prod); never commit it
+#   make prod-up                                 # docker compose --env-file .env.prod -f infra/docker-compose.prod.yml up -d --build
+#
+# Prod refuses to serve until it has its own monthly budget: budgets.monthlyUsd.total in
+# services/api/config/prod.ts is deliberately null, to be set from the pilot's metered actuals
+# (weekly cost reports). Until then /health and /ready say NOT_READY (CONFIG) and an alert goes out.
+#
+# Keep this file in step with the pilot file: services/api/test/deploy.test.ts fails on any
+# difference other than the environment name and env file.
+name: drayvision-prod
+
+# The api, worker and migrate containers run the same image (services/api/Dockerfile).
+x-app: &app
+  build:
+    context: ..
+    dockerfile: services/api/Dockerfile
+  env_file:
+    - path: ../.env.prod
+      required: true
+  environment:
+    DRAYVISION_ENV: prod
+    # In-network addresses; anything in .env.prod for these is overridden.
+    DATABASE_URL: postgres://${POSTGRES_USER:-drayvision}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}@db:5432/${POSTGRES_DB:-drayvision}
+    REDIS_URL: redis://cache:6379
+    VALHALLA_URL: http://routing:8002
+    GIT_SHA: ${GIT_SHA:-unknown}
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgis/postgis:16-3.5-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-drayvision}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:-drayvision}
+    # No published port: only the api, worker and migrate containers reach it.
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "${REDIS_MAXMEMORY:-256mb}", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Phase 4: self-hosted Valhalla serving the dated NY/NJ tile set built by build-tiles.sh. It never
+  # rebuilds on start. The API checks its /status `version` and `tileset_last_modified` against the
+  # recorded extract on every readiness check: a different engine or tile set = not ready.
+  routing:
+    # 3.9.1, pinned by digest (same as services/routing/build-tiles.sh and docker-compose.valhalla.yml).
+    image: ${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla-scripted@sha256:6238809f9dc3057743d70a20efd3911ec38e458bfa13a0601909b58f68dfd956}
+    # No published port: the API is the only client.
+    volumes:
+      - ../services/routing/valhalla_tiles:/custom_files
+    environment:
+      use_tiles_ignore_pbf: "True"
+      force_rebuild: "False"
+      build_admins: "False"
+      build_time_zones: "False"
+      build_elevation: "False"
+      build_tar: "False"
+      use_default_speeds_config: "False"
+      server_threads: "${VALHALLA_THREADS:-2}"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8002/status || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  # One-shot: applies services/api/migrations, then exits 0. The api and worker start only after it.
+  migrate:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    command: ["node", "services/api/dist/src/db/migrate.js"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-drayvision}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}@db:5432/${POSTGRES_DB:-drayvision}
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *app
+    # Loopback by default: put the TLS-terminating proxy / load balancer in front (API_BIND=0.0.0.0
+    # only behind one). Healthy = /ready (the startup sequence passed); see the Dockerfile.
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
+    volumes:
+      # Restriction / facility / camera / port data: the versioned data/ of the deployed checkout,
+      # read-only. Every restriction dataset version stays in data/restrictions/versions (replay).
+      - ../data:/app/data:ro
+      # data-version.json: the dated extract + engine version the routing graph was built from.
+      - ../services/routing:/app/services/routing:ro
+      # Phase 10: blurred driver photos (originals only for a documented moderation need).
+      - contributions:/app/var/contributions
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      cache:
+        condition: service_healthy
+      # Started, not healthy: the API comes up and reports not-ready (and alerts after the startup
+      # grace) if routing never does, instead of compose refusing to start it.
+      routing:
+        condition: service_started
+
+  # Feed polling (once, for the whole fleet), image maintenance, port aggregates, retention jobs,
+  # ops sweep (stale feeds, budgets, moderation backlog), daily / weekly reports, daily backups.
+  worker:
+    <<: *app
+    command: ["node", "services/api/dist/src/worker.js"]
+    volumes:
+      - ../data:/app/data:ro
+      - ../services/routing:/app/services/routing:ro
+      - contributions:/app/var/contributions
+      # Daily pg_dump backups, 30-day retention (ops.backups). Copy them off this host too.
+      - backups:/app/var/backups
+    # No HTTP server; its health is in the API's /health (feeds) and /ops endpoints.
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      cache:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  contributions:
+  backups:

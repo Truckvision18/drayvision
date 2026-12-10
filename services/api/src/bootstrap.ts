@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { loadConfig, missingRequiredEnv, type AppConfig } from '../config/index.js';
 import { MemoryCache, type Cache } from './cache/cache.js';
 import { Meter } from './cache/meter.js';
+import { MemoryMeterStore, PgMeterStore } from './cache/meterStore.js';
 import { RedisCache } from './cache/redis.js';
 import type { AppContext } from './context.js';
 import { loadData } from './data.js';
@@ -35,6 +36,10 @@ import { SponsoredService } from './sponsored/service.js';
 import { MemorySponsoredStore, PgSponsoredStore } from './sponsored/store.js';
 import { DEV_METRICS_PSEUDONYM_KEY, MetricsService } from './metrics/service.js';
 import { MemoryMetricsStore, PgMetricsStore } from './metrics/store.js';
+import { Alerter, budgetAlert, MemoryAlertStore, PgAlertStore } from './ops/alerts.js';
+import { type OpsLogger, jsonLogger, secretValues } from './ops/log.js';
+import { contextChecks, Readiness } from './ops/readiness.js';
+import { MemoryOpsStore, PgOpsStore } from './ops/store.js';
 
 export class MissingEnvError extends Error {
   constructor(readonly missing: string[], env: string) {
@@ -54,8 +59,16 @@ function readVersion(): string {
   }
 }
 
-/** Build the real runtime context from config + environment. Fails fast on missing keys. */
-export function createContext(config: AppConfig = loadConfig(), env: NodeJS.ProcessEnv = process.env): AppContext {
+/**
+ * Build the real runtime context from config + environment. Fails fast on missing keys (the
+ * server then reports not-ready instead of serving: see server.ts). Readiness is NOT checked here:
+ * the caller runs `ctx.readiness.check()` / `.start()` (the startup sequence) before serving.
+ */
+export function createContext(
+  config: AppConfig = loadConfig(),
+  env: NodeJS.ProcessEnv = process.env,
+  opts: { log?: OpsLogger; service?: string } = {},
+): AppContext {
   const missing = missingRequiredEnv(config, env);
   if (missing.length > 0) throw new MissingEnvError(missing, config.environment);
 
@@ -72,7 +85,8 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
   const profiles = pool ? new PgProfileRepository(pool) : new MemoryProfileRepository();
   // An invalid camera registry (or a mock camera outside dev/test) stops the boot.
   const cameraRegistry = loadCameraRegistry(config.cameras.registryFiles, { environment: config.environment, minRefreshIntervalSeconds: config.cameras.minRefreshIntervalSeconds });
-  const meter = new Meter(config.budgets);
+  // Phase 13: one meter for the whole deployment (Postgres), synced by every process.
+  const meter = new Meter(config.budgets, { store: pool ? new PgMeterStore(pool) : new MemoryMeterStore() });
   const now = () => new Date();
   const traffic = new TrafficService(cache, config, now);
   const contributions = new ContributionService({
@@ -112,7 +126,21 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
     now,
   });
 
-  return {
+  // Phase 13: alerts are logged (scrubbed) and POSTed to ALERT_WEBHOOK_URL; budget thresholds,
+  // degradation steps and hard stops from the shared meter become alerts.
+  const log = opts.log ?? jsonLogger({ service: opts.service ?? 'api', env });
+  const alerts = new Alerter({
+    store: pool ? new PgAlertStore(pool) : new MemoryAlertStore(),
+    log,
+    environment: config.environment,
+    webhookUrl: env.ALERT_WEBHOOK_URL?.trim() || null,
+    webhookTimeoutMs: config.ops.alerts.webhookTimeoutMs,
+    repeatAfterMinutes: config.ops.alerts.repeatAfterMinutes,
+    secrets: secretValues(env),
+  });
+  meter.onEvent((e) => void alerts.raise(budgetAlert(e)));
+
+  const ctx: AppContext = {
     config,
     providers: createProviders(config, env, { routingGraphVersion: data.routingGraphVersion, routingEngineVersion: data.routingEngineVersion }),
     cache,
@@ -129,6 +157,10 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
     ports,
     sponsored,
     metrics,
+    // Replaced just below: the checks need the finished context.
+    readiness: undefined as unknown as Readiness,
+    alerts,
+    ops: pool ? new PgOpsStore(pool) : new MemoryOpsStore(),
     env,
     data,
     build: { version: readVersion(), gitSha: env.GIT_SHA ?? 'dev' },
@@ -136,4 +168,6 @@ export function createContext(config: AppConfig = loadConfig(), env: NodeJS.Proc
     now,
     ids: randomUUID,
   };
+  ctx.readiness = new Readiness({ checks: contextChecks(ctx), alerter: alerts, now, startupGraceSeconds: config.ops.readiness.startupGraceSeconds });
+  return ctx;
 }

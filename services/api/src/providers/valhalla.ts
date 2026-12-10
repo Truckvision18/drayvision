@@ -210,17 +210,24 @@ export class ValhallaRouting implements RoutingProvider {
     };
   }
 
-  async status(): Promise<{ up: boolean; graphVersion: string | null }> {
+  /**
+   * GET /status. Valhalla's docs (docs/docs/api/status.md, read 2026-12-07): by default it answers
+   * HTTP 200 with `version` and `tileset_last_modified` ("the time the tile_extract or tile_dir were
+   * last modified as UNIX timestamp"), and can be used as a health endpoint.
+   */
+  async status(): Promise<{ up: boolean; graphVersion: string | null; engineVersion: string | null; tilesetLastModified: number | null }> {
     try {
       const res = await this.fetchImpl(`${this.opts.baseUrl}/status`, { signal: AbortSignal.timeout(this.opts.timeoutMs) });
-      if (!res.ok) return { up: false, graphVersion: null };
-      const json = (await res.json()) as { tileset_last_modified?: number };
+      if (!res.ok) return { up: false, graphVersion: null, engineVersion: null, tilesetLastModified: null };
+      const json = (await res.json()) as { version?: unknown; tileset_last_modified?: unknown };
+      const engineVersion = typeof json.version === 'string' ? json.version : null;
+      const tilesetLastModified = typeof json.tileset_last_modified === 'number' ? json.tileset_last_modified : null;
       // Prefer the dated extract recorded by build-tiles.sh; fall back to the tileset mtime.
-      if (this.opts.graphVersion !== 'not-built') return { up: true, graphVersion: this.opts.graphVersion };
-      const gv = json.tileset_last_modified ? new Date(json.tileset_last_modified * 1000).toISOString() : null;
-      return { up: true, graphVersion: gv };
+      if (this.opts.graphVersion !== 'not-built') return { up: true, graphVersion: this.opts.graphVersion, engineVersion, tilesetLastModified };
+      const gv = tilesetLastModified ? new Date(tilesetLastModified * 1000).toISOString() : null;
+      return { up: true, graphVersion: gv, engineVersion, tilesetLastModified };
     } catch {
-      return { up: false, graphVersion: null };
+      return { up: false, graphVersion: null, engineVersion: null, tilesetLastModified: null };
     }
   }
 }

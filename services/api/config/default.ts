@@ -81,7 +81,9 @@ export const defaults: Omit<AppConfig, 'environment'> = {
       tiles: 0.15 / 1000,
       feeds511: null,
     },
-    alertAtFraction: 0.8,
+    // Phase 13: hosting / monitoring are not priced yet (docs/COSTS.md §3: unverified).
+    fixedMonthlyUsd: null,
+    alertFractions: [0.5, 0.8, 1.0],
     dailyCallAlert: {
       tolls: 500,
       traffic: null,
@@ -92,7 +94,17 @@ export const defaults: Omit<AppConfig, 'environment'> = {
       tiles: null,
       feeds511: null,
     },
-    hardStopAtFraction: 1.0,
+    // At 100 % of the total budget the ladder starts: Street View fallback off, then (5 % later) tile
+    // prefetch off, then (10 % later) camera refreshes slowed. Each later step only fires if spend
+    // keeps rising after the earlier ones. Routing, safety validation and traffic never degrade.
+    degradation: [
+      { step: 'STREET_VIEW_FALLBACK_OFF', atFraction: 1.0 },
+      { step: 'TILE_PREFETCH_OFF', atFraction: 1.05 },
+      { step: 'CAMERA_REFRESH_SLOWED', atFraction: 1.1 },
+    ],
+    cameraRefreshSlowdownFactor: 4,
+    // Circuit breaker above the ladder: priced metered calls stop (cache only).
+    hardStopAtFraction: 1.25,
   },
   safety: {
     clearanceMarginM: 0.15, // ~6 in above the declared height
@@ -350,5 +362,21 @@ export const defaults: Omit<AppConfig, 'environment'> = {
   paths: {
     dataDir: 'data',
     routingDataVersionFile: 'services/routing/data-version.json',
+  },
+  ops: {
+    meter: { syncIntervalSeconds: 10 },
+    readiness: { checkIntervalSeconds: 15, startupGraceSeconds: 0, holdAllUntilReady: true },
+    alerts: { repeatAfterMinutes: 60, webhookTimeoutMs: 5_000, checkIntervalSeconds: 60, cameraSourceStaleSeconds: 900 },
+    reports: { checkIntervalSeconds: 900, topHazards: 5 },
+    backups: {
+      enabled: false,
+      dir: 'var/backups',
+      retentionDays: 30,
+      intervalSeconds: 86_400,
+      pgBinDir: null,
+      // Phase 11 raw individual data (opt-in trip GPS, gate arrivals): structure only, never rows.
+      excludeTableData: ['port_trace_points', 'port_tracking_sessions', 'port_gate_events'],
+      restoreDrillAfterBackup: false,
+    },
   },
 };

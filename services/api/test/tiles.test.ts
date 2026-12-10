@@ -65,12 +65,18 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise<void>((r) => stub.close(() => r())));
 
-/** Boot the REAL app (createContext) from environment variables only — no code changes. */
-function bootFromEnv(env: Record<string, string>) {
+/**
+ * Boot the REAL app (createContext) from environment variables only — no code changes — and run
+ * its startup sequence (Phase 13), as server.ts does: nothing is served until it has passed.
+ */
+async function bootFromEnv(env: Record<string, string>) {
   const full = { DRAYVISION_ENV: 'dev', ...env };
   // No database / cache in unit tests; the tile keys are still required per the selected source.
-  const config = loadConfig('dev', { requiredEnv: [], tiles: { maptiler: { baseUrl: `${STUB}/maptiler/` } } }, full);
+  // These tests are about tiles: the dev-only mock router stands in for a built Valhalla graph.
+  const config = loadConfig('dev', { requiredEnv: [], providers: { routing: 'mock' }, tiles: { maptiler: { baseUrl: `${STUB}/maptiler/` } } }, full);
   const ctx = createContext(config, full);
+  const ready = await ctx.readiness.check();
+  if (!ready.ready) throw new Error(`startup sequence failed at ${ready.failed}: ${ready.reason}`);
   return { ctx, app: buildApp(ctx) };
 }
 const dev = (env: Record<string, string> = {}) => ({ DATABASE_URL: '', REDIS_URL: '', ...env });
@@ -78,7 +84,7 @@ const H = { host: 'api.test', 'x-device-id': 'device-A' };
 
 describe('tile source flag: switching needs only config, not code or an app release', () => {
   it('TILE_SOURCE=maptiler → MapTiler via our proxy, keys stripped, request-billed', async () => {
-    const { app } = bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
+    const { app } = await bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
     const cfg = TileConfigSchema.parse((await app.inject({ url: '/tiles/config', headers: H })).json());
     expect(cfg).toMatchObject({
       source: 'maptiler',
@@ -97,7 +103,7 @@ describe('tile source flag: switching needs only config, not code or an app rele
   });
 
   it('TILE_SOURCE=self-hosted → same app build now serves our own tiles; old MapTiler URLs are 410', async () => {
-    const { app } = bootFromEnv(dev({ TILE_SOURCE: 'self-hosted', SELF_HOSTED_TILES_URL: `${STUB}/selfhosted/` }));
+    const { app } = await bootFromEnv(dev({ TILE_SOURCE: 'self-hosted', SELF_HOSTED_TILES_URL: `${STUB}/selfhosted/` }));
     const cfg = TileConfigSchema.parse((await app.inject({ url: '/tiles/config', headers: H })).json());
     expect(cfg).toMatchObject({ source: 'self-hosted', style_url: 'http://api.test/tiles/self-hosted/style.json', billing_unit: 'none', export: { snapshot_allowed: true }, prefetch: { enabled: true } });
     expect(cfg.attribution.map((a) => a.text)).toEqual(['© OpenStreetMap contributors']);
@@ -107,22 +113,22 @@ describe('tile source flag: switching needs only config, not code or an app rele
     expect(old.statusCode).toBe(410);
     expect(old.json().error).toBe('TILE_SOURCE_CHANGED');
     // config_version changes whenever the source changes, so clients can tell.
-    const { app: mt } = bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
+    const { app: mt } = await bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
     expect((await mt.inject({ url: '/tiles/config', headers: H })).json().config_version).not.toBe(cfg.config_version);
   });
 
   it('TILE_DELIVERY=direct → the app gets a client-key style URL straight from MapTiler (no proxy)', async () => {
-    const { app } = bootFromEnv(dev({ TILE_SOURCE: 'maptiler', TILE_DELIVERY: 'direct', MAPTILER_CLIENT_KEY: 'CLIENT_KEY' }));
+    const { app } = await bootFromEnv(dev({ TILE_SOURCE: 'maptiler', TILE_DELIVERY: 'direct', MAPTILER_CLIENT_KEY: 'CLIENT_KEY' }));
     const cfg = (await app.inject({ url: '/tiles/config', headers: H })).json();
     expect(cfg).toMatchObject({ delivery: 'direct', layer_anchors: false, style_url: `${STUB}/maptiler/maps/streets-v2/style.json?key=CLIENT_KEY` });
     expect(cfg.style_url).not.toContain('SERVER_KEY');
     expect((await app.inject({ url: '/tiles/style.json', headers: H })).statusCode).toBe(410);
   });
 
-  it('missing keys for the selected source fail at boot, loudly', () => {
-    expect(() => bootFromEnv(dev({ TILE_SOURCE: 'maptiler' }))).toThrow(/MAPTILER_KEY/);
-    expect(() => bootFromEnv(dev({ TILE_SOURCE: 'self-hosted' }))).toThrow(/SELF_HOSTED_TILES_URL/);
-    expect(() => bootFromEnv(dev({ TILE_SOURCE: 'maptiler', TILE_DELIVERY: 'direct' }))).toThrow(/MAPTILER_CLIENT_KEY/);
+  it('missing keys for the selected source fail at boot, loudly', async () => {
+    await expect(bootFromEnv(dev({ TILE_SOURCE: 'maptiler' }))).rejects.toThrow(/MAPTILER_KEY/);
+    await expect(bootFromEnv(dev({ TILE_SOURCE: 'self-hosted' }))).rejects.toThrow(/SELF_HOSTED_TILES_URL/);
+    await expect(bootFromEnv(dev({ TILE_SOURCE: 'maptiler', TILE_DELIVERY: 'direct' }))).rejects.toThrow(/MAPTILER_CLIENT_KEY/);
   });
 });
 
@@ -138,21 +144,21 @@ describe('MapTiler terms guards', () => {
   });
 
   it('MapTiler content is never served from a server-side cache (Cloud Terms §7): every request goes upstream', async () => {
-    const { app } = bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
+    const { app } = await bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
     hits.length = 0;
     for (let i = 0; i < 3; i++) await app.inject({ url: '/tiles/maptiler/proxy/tiles/v3/5/6/7.pbf', headers: H });
     expect(hits.filter((h) => h.endsWith('/5/6/7.pbf'))).toHaveLength(3);
   });
 
   it('tells devices to cache privately (single end-user cache), never shared', async () => {
-    const { app } = bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
+    const { app } = await bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
     const r = await app.inject({ url: '/tiles/maptiler/proxy/tiles/v3/5/6/7.pbf', headers: H });
     expect(r.headers['cache-control']).toMatch(/^private, max-age=\d+$/);
     expect(r.headers.etag).toBe('"t1"');
   });
 
   it('forwards conditional requests: a device revalidating a cached tile gets a 304 (counted as a request)', async () => {
-    const { ctx, app } = bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
+    const { ctx, app } = await bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
     const r = await app.inject({ url: '/tiles/maptiler/proxy/tiles/v3/5/6/7.pbf', headers: { ...H, 'if-none-match': '"t1"' } });
     expect(r.statusCode).toBe(304);
     const [day] = await ctx.mapUsage.day(new Date().toISOString().slice(0, 10), null);
@@ -160,7 +166,7 @@ describe('MapTiler terms guards', () => {
   });
 
   it('our own (self-hosted, OSM) tiles may be cached server-side', async () => {
-    const { app } = bootFromEnv(dev({ TILE_SOURCE: 'self-hosted', SELF_HOSTED_TILES_URL: `${STUB}/selfhosted/` }));
+    const { app } = await bootFromEnv(dev({ TILE_SOURCE: 'self-hosted', SELF_HOSTED_TILES_URL: `${STUB}/selfhosted/` }));
     hits.length = 0;
     for (let i = 0; i < 3; i++) await app.inject({ url: '/tiles/self-hosted/proxy/data/osm/1/1/1.pbf', headers: H });
     expect(hits.filter((h) => h.endsWith('/1/1/1.pbf'))).toHaveLength(1);
@@ -179,7 +185,7 @@ describe('billing unit: MapTiler bills this integration per request, weighted by
   });
 
   it('counts sessions and requests per device per day, and billable requests the provider’s way', async () => {
-    const { ctx, app } = bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
+    const { ctx, app } = await bootFromEnv(dev({ TILE_SOURCE: 'maptiler', MAPTILER_KEY: 'SERVER_KEY' }));
     const A = H;
     const B = { ...H, 'x-device-id': 'device-B' };
     await app.inject({ url: '/tiles/maptiler/style.json', headers: A }); // style: 0
@@ -207,8 +213,9 @@ describe('billing unit: MapTiler bills this integration per request, weighted by
   });
 
   it('stops calling MapTiler at the budget hard-stop', async () => {
-    const config = loadConfig('dev', { requiredEnv: [], tiles: { maptiler: { baseUrl: `${STUB}/maptiler/` } }, budgets: { monthlyUsd: { tiles: 0.0001 } } }, dev({ MAPTILER_KEY: 'SERVER_KEY' }));
+    const config = loadConfig('dev', { requiredEnv: [], providers: { routing: 'mock' }, tiles: { maptiler: { baseUrl: `${STUB}/maptiler/` } }, budgets: { monthlyUsd: { tiles: 0.0001 } } }, dev({ MAPTILER_KEY: 'SERVER_KEY' }));
     const ctx = createContext(config, dev({ MAPTILER_KEY: 'SERVER_KEY' }));
+    expect((await ctx.readiness.check()).ready).toBe(true);
     const app = buildApp(ctx);
     await app.inject({ url: '/tiles/maptiler/proxy/tiles/v3/1/1/1.pbf', headers: H });
     const r = await app.inject({ url: '/tiles/maptiler/proxy/tiles/v3/1/1/2.pbf', headers: H });

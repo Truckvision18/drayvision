@@ -58,6 +58,12 @@ export function loadConfig(
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Invalid DrayVision config for env "${env}":\n${issues}`);
   }
+  // Phase 13: a free app with metered providers never runs live without a spending guard rail.
+  if ((env === 'pilot' || env === 'prod') && parsed.data.budgets.monthlyUsd.total === null) {
+    throw new Error(
+      `Invalid DrayVision config for env "${env}":\n  - budgets.monthlyUsd.total: ${env} needs its own monthly budget (set it from the pilot's metered actuals; see docs/COSTS.md)`,
+    );
+  }
   return parsed.data;
 }
 
@@ -68,4 +74,17 @@ export function missingRequiredEnv(config: AppConfig, processEnv: NodeJS.Process
   if (config.tiles.source === 'maptiler') required.add(config.tiles.delivery === 'proxy' ? 'MAPTILER_KEY' : 'MAPTILER_CLIENT_KEY');
   if (config.tiles.source === 'self-hosted') required.add('SELF_HOSTED_TILES_URL');
   return [...required].filter((k) => !processEnv[k] || processEnv[k]?.trim() === '');
+}
+
+/**
+ * Phase 13: keys must belong to this environment. Pilot and prod each have their own env file with
+ * their own provider keys, and it says so (DRAYVISION_KEYS_ENV). Returns a problem, or null.
+ */
+export function keysEnvironmentProblem(config: AppConfig, processEnv: NodeJS.ProcessEnv = process.env): string | null {
+  if (!config.requiredEnv.includes('DRAYVISION_KEYS_ENV')) return null;
+  const keysEnv = processEnv.DRAYVISION_KEYS_ENV?.trim();
+  if (!keysEnv) return null; // reported as a missing required variable
+  return keysEnv === config.environment
+    ? null
+    : `DRAYVISION_KEYS_ENV is "${keysEnv}" but DRAYVISION_ENV is "${config.environment}": these keys belong to another environment. Each environment has its own keys and budget.`;
 }

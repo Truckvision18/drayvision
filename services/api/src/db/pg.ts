@@ -128,6 +128,11 @@ export class PgRepository implements Repository {
     }
   }
 
+  async schemaVersion(): Promise<string | null> {
+    const r = await this.pool.query<{ v: string | null }>('SELECT max(version) AS v FROM schema_migrations');
+    return r.rows[0]?.v ?? null;
+  }
+
   async close(): Promise<void> {
     await this.pool.end();
   }

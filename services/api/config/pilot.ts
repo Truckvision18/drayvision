@@ -23,9 +23,18 @@ export const pilot: DeepPartial<AppConfig> = {
     'MAPILLARY_ACCESS_TOKEN',
     'NY511_API_KEY',
     'METRICS_PSEUDONYM_KEY',
+    // Phase 13: the env file must say its keys are pilot keys (separate keys per environment).
+    'DRAYVISION_KEYS_ENV',
   ],
   budgets: {
     monthlyUsd: { total: 2_500 },
+  },
+  ops: {
+    // Phase 13: daily database backups (30-day retention) from the worker, each one restore-drilled.
+    backups: { enabled: true, dir: '/app/var/backups', restoreDrillAfterBackup: true },
+    // `docker compose up` starts the API alongside Valhalla, which needs a moment to load its
+    // tiles: no alert for that unless it is still down after 3 minutes (/ready is 503 meanwhile).
+    readiness: { startupGraceSeconds: 180 },
   },
   rights: { allowUnverified: false },
   // Routes are never validated against an empty restriction dataset outside dev/test.

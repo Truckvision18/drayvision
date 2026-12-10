@@ -27,12 +27,18 @@ describe('mobile config', () => {
 
 const health = {
   status: 'ok',
+  ready: true,
   service: 'drayvision-api',
   version: '0.1.0',
   git_sha: 'x',
   environment: 'dev',
-  data_versions: { routing_graph: 'g', restrictions: 'r', facilities: 'f', rights_registry: 'rr', camera_registry: 'c' },
+  data_versions: { routing_graph: 'g', routing_engine: '3.9.1', restrictions: 'r', facilities: 'f', rights_registry: 'rr', camera_registry: 'c' },
   dependencies: { db: 'up', cache: 'up', routing: 'up' },
+  // Phase 13: the startup sequence, feed and camera-source health, provider error rates.
+  readiness: { ready: true, checked_at: '2026-11-06T12:00:00Z', ready_since: '2026-11-06T12:00:00Z', failed: null, reason: null, steps: [] },
+  feeds: [],
+  camera_sources: [],
+  provider_errors: {},
   time: '2026-11-06T12:00:00Z',
 };
 

@@ -26,6 +26,10 @@ export class IntervalJob<R> {
       intervalSeconds: number;
       now: () => Date;
       log: (msg: string, extra?: Record<string, unknown>) => void;
+      /** Phase 13: after a successful run (e.g. persist the deletion report). Its own failure is only logged. */
+      onResult?: (r: R) => Promise<void> | void;
+      /** Phase 13: after a failed run (e.g. alert). */
+      onFailure?: (error: string) => Promise<void> | void;
     },
   ) {}
 
@@ -34,15 +38,18 @@ export class IntervalJob<R> {
     const slot = Math.floor(now().getTime() / (intervalSeconds * 1000));
     const won = await cache.setIfAbsent(`${name}:maintenance:${slot}`, String(process.pid), intervalSeconds * 2);
     if (!won) return { ran: false };
+    let result: R;
     try {
-      const result = await this.deps.run();
-      log(`${name} maintenance`, this.deps.summary(result));
-      return { ran: true, result };
+      result = await this.deps.run();
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
       log(`${name} maintenance failed`, { error });
+      await Promise.resolve(this.deps.onFailure?.(error)).catch((e: unknown) => log(`${name} failure handler failed`, { error: String(e) }));
       return { ran: true, error };
     }
+    log(`${name} maintenance`, this.deps.summary(result));
+    await Promise.resolve(this.deps.onResult?.(result)).catch((e: unknown) => log(`${name} result handler failed`, { error: String(e) }));
+    return { ran: true, result };
   }
 
   start(): void {

@@ -15,6 +15,9 @@ import type { ContributionService } from './contributions/service.js';
 import type { PortService } from './ports/service.js';
 import type { SponsoredService } from './sponsored/service.js';
 import type { MetricsService } from './metrics/service.js';
+import type { Readiness } from './ops/readiness.js';
+import type { Alerter } from './ops/alerts.js';
+import type { OpsStore } from './ops/store.js';
 
 /** Everything a route handler needs. Built once at boot; fully injectable for tests. */
 export interface AppContext {
@@ -46,6 +49,15 @@ export interface AppContext {
   sponsored: SponsoredService;
   /** Product metrics: active drivers, repeat use, route sessions, sponsored events (Phase 12). */
   metrics: MetricsService;
+  /**
+   * Phase 13: the startup sequence (config → keys → DB → routing + data version → rights →
+   * safety), re-checked on an interval. Not ready ⇒ no route is served.
+   */
+  readiness: Readiness;
+  /** Phase 13: ops alerts — logged, de-duplicated, POSTed to the alert webhook. */
+  alerts: Alerter;
+  /** Phase 13: generated reports, retention (deletion) log, backup runs. */
+  ops: OpsStore;
   /** Process environment (tile config reads deployment flags / keys from it). */
   env: NodeJS.ProcessEnv;
   build: { version: string; gitSha: string };

@@ -61,8 +61,12 @@ export function aerialAttribution(config: AppConfig): string {
   return config.tiles.source === 'mock' ? 'Mock aerial (development only)' : `${MAPTILER_ATTRIBUTION.text} ${OSM_ATTRIBUTION.text}`;
 }
 
-/** GET /tiles/config — everything the app needs to render the base map; no app release to change it. */
-export function buildTileConfig(config: AppConfig, env: NodeJS.ProcessEnv, publicBase: string): TileConfig {
+/**
+ * GET /tiles/config — everything the app needs to render the base map; no app release to change it.
+ * `budget.prefetchPaused` (Phase 13 ladder step 2, TILE_PREFETCH_OFF) turns route prefetch off; the
+ * app picks it up on its next config fetch (config_version changes). The base map itself stays on.
+ */
+export function buildTileConfig(config: AppConfig, env: NodeJS.ProcessEnv, publicBase: string, budget: { prefetchPaused: boolean } = { prefetchPaused: false }): TileConfig {
   const t = config.tiles;
   const base = publicBase.replace(/\/$/, '');
   const direct = t.source === 'maptiler' && t.delivery === 'direct';
@@ -80,8 +84,8 @@ export function buildTileConfig(config: AppConfig, env: NodeJS.ProcessEnv, publi
     billing_unit: t.source === 'maptiler' ? 'request' : 'none',
     device_cache: { ambient_cache_bytes: t.deviceCache.ambientCacheBytes },
     prefetch: {
-      // Cloud Terms §6: bulk downloading needs a written agreement.
-      enabled: t.source !== 'maptiler' || t.maptiler.bulkDownloadAgreementRef !== null,
+      // Cloud Terms §6: bulk downloading needs a written agreement. Phase 13: off while the budget ladder says so.
+      enabled: (t.source !== 'maptiler' || t.maptiler.bulkDownloadAgreementRef !== null) && !budget.prefetchPaused,
       corridor_buffer_m: t.prefetch.corridorBufferM,
       corridor_chunk_m: t.prefetch.corridorChunkM,
       destination_radius_m: t.prefetch.destinationRadiusM,

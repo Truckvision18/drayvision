@@ -28,6 +28,13 @@ export const SECRET_ENV_VARS = [
   'OPS_TOKEN',
   /** Phase 12: keys the monthly driver pseudonyms used for active-driver counts (dev/test use a fixed dev key). */
   'METRICS_PSEUDONYM_KEY',
+  /**
+   * Phase 13: which environment the keys in this env file belong to. Pilot / prod refuse to start
+   * unless it equals DRAYVISION_ENV, so a prod container can't run on pilot keys (or the reverse).
+   */
+  'DRAYVISION_KEYS_ENV',
+  /** Phase 13: where alerts are POSTed (a generic JSON webhook). Optional: alerts are always logged. */
+  'ALERT_WEBHOOK_URL',
   'TOLLSMART_API_KEY',
   'TOLLSMART_BASE_URL',
   'GOOGLE_MAPS_API_KEY',
@@ -44,6 +51,7 @@ export type SecretEnvVar = (typeof SECRET_ENV_VARS)[number];
  */
 const meteredProviders = ['tolls', 'traffic', 'cameras', 'imagery', 'imagery_metadata', 'mapillary', 'tiles', 'feeds511'] as const;
 export type MeteredProvider = (typeof meteredProviders)[number];
+export const METERED_PROVIDERS: readonly MeteredProvider[] = meteredProviders;
 const perProvider = <T extends z.ZodTypeAny>(t: T) =>
   z.object(Object.fromEntries(meteredProviders.map((p) => [p, t])) as Record<MeteredProvider, T>);
 
@@ -91,17 +99,47 @@ export const configSchema = z.object({
       default: positiveInt,
     }),
   }),
-  budgets: z.object({
-    /** Monthly spend ceilings in USD. Pilot figure is a planning allowance, NOT a quote — see docs/COSTS.md. */
-    monthlyUsd: perProvider(usd).extend({ total: usd }),
-    /** Unit cost per metered call in USD; null = unverified, calls are counted but not priced. */
-    unitCostUsd: perProvider(usd),
-    alertAtFraction: z.number().min(0).max(1),
-    /** Ops alert when a provider's calls in one UTC day reach this many (null = no daily alert). */
-    dailyCallAlert: perProvider(positiveInt.nullable()),
-    /** At this fraction of budget, metered calls are refused and cache-only responses served. */
-    hardStopAtFraction: z.number().min(0).max(2),
-  }),
+  budgets: z
+    .object({
+      /** Monthly spend ceilings in USD. Pilot figure is a planning allowance, NOT a quote — see docs/COSTS.md. */
+      monthlyUsd: perProvider(usd).extend({ total: usd }),
+      /** Unit cost per metered call in USD; null = unverified, calls are counted but not priced. */
+      unitCostUsd: perProvider(usd),
+      /**
+       * Phase 13: fixed monthly costs the meter can't see (hosting, monitoring), USD; null = not
+       * known yet. Counted against the TOTAL budget with the metered spend; reports say when unknown.
+       */
+      fixedMonthlyUsd: usd,
+      /** Phase 13: alert as spend crosses each fraction of a monthly budget (the total and each provider's own). */
+      alertFractions: z.array(z.number().gt(0).max(1)).min(1),
+      /** Ops alert when a provider's calls in one UTC day reach this many (null = no daily alert). */
+      dailyCallAlert: perProvider(positiveInt.nullable()),
+      /**
+       * Phase 13: the degradation ladder. As TOTAL spend reaches each fraction of the total budget,
+       * that non-essential metered feature degrades — always in this order. Routing, safety
+       * validation and traffic alerts are never degraded for cost (and there's no step for them).
+       */
+      degradation: z
+        .tuple([
+          z.object({ step: z.literal('STREET_VIEW_FALLBACK_OFF'), atFraction: z.number().min(1) }),
+          z.object({ step: z.literal('TILE_PREFETCH_OFF'), atFraction: z.number().min(1) }),
+          z.object({ step: z.literal('CAMERA_REFRESH_SLOWED'), atFraction: z.number().min(1) }),
+        ])
+        .refine((d) => d.every((s, i) => i === 0 || s.atFraction >= d[i - 1]!.atFraction), 'degradation steps must fire in order (non-decreasing fractions)'),
+      /** While CAMERA_REFRESH_SLOWED is on, each camera's refresh interval is multiplied by this. */
+      cameraRefreshSlowdownFactor: z.number().min(1),
+      /**
+       * Last-resort circuit breaker, above the whole ladder: at this fraction of a budget, priced
+       * metered calls are refused and cache-only responses served (tolls, Street View images, base
+       * map tiles from MapTiler, camera refreshes). Never routing, safety validation or traffic
+       * feeds, and never a free provider (stopping it saves nothing).
+       */
+      hardStopAtFraction: z.number().min(1).max(3),
+    })
+    .refine((b) => b.hardStopAtFraction >= b.degradation[2].atFraction, {
+      path: ['hardStopAtFraction'],
+      message: 'the hard stop must come after the last degradation step',
+    }),
   safety: z.object({
     /** Extra vertical clearance demanded above the rig's declared height (metres). */
     clearanceMarginM: z.number().nonnegative(),
@@ -532,6 +570,59 @@ export const configSchema = z.object({
     /** Relative to repo root unless absolute. */
     dataDir: z.string(),
     routingDataVersionFile: z.string(),
+  }),
+  /** Phase 13: operations — shared metering, readiness, alerts, reports, backups. */
+  ops: z.object({
+    /** Each process buffers metered calls and syncs them with the shared meter table this often. */
+    meter: z.object({ syncIntervalSeconds: positiveInt }),
+    readiness: z.object({
+      /** The API re-runs the readiness checks (DB, routing + extract version, rights, safety) this often. */
+      checkIntervalSeconds: positiveInt,
+      /**
+       * Before the API is first ready, a DB / routing failure younger than this is a dependency
+       * still starting: /ready says not-ready at once, the alert waits. 0 = alert at once.
+       */
+      startupGraceSeconds: seconds,
+      /**
+       * true (pilot / prod): until the startup sequence first passes, nothing but /health, /ready
+       * and the ops endpoints is served. false (dev): the sequence runs and gates route planning
+       * and validation exactly the same, but the map, profiles and the rest are served meanwhile,
+       * so the app can be worked on before a routing graph is built.
+       */
+      holdAllUntilReady: z.boolean(),
+    }),
+    alerts: z.object({
+      /** The same alert (same key) is not re-sent within this many minutes. Budget thresholds: once a month. */
+      repeatAfterMinutes: positiveInt,
+      webhookTimeoutMs: positiveInt,
+      /** How often the worker sweeps for stale feeds, budget thresholds and the moderation backlog. */
+      checkIntervalSeconds: positiveInt,
+      /** An authorized camera source with no successful fetch for this long (while in use) is stale. */
+      cameraSourceStaleSeconds: positiveInt,
+    }),
+    reports: z.object({
+      /** How often the worker checks whether yesterday's summary / last week's report is due. */
+      checkIntervalSeconds: positiveInt,
+      /** Safety rejections: list this many top hazards in the daily summary. */
+      topHazards: positiveInt,
+    }),
+    backups: z.object({
+      /** Daily pg_dump backups by the worker (pilot / prod). Needs pg_dump in the image. */
+      enabled: z.boolean(),
+      /** Relative to the repo root unless absolute (a volume in compose). */
+      dir: z.string().min(1),
+      retentionDays: positiveInt,
+      intervalSeconds: positiveInt,
+      /** Directory holding pg_dump / pg_restore; null = on PATH. */
+      pgBinDir: z.string().min(1).nullable(),
+      /**
+       * Tables whose ROWS never go into a backup: raw individual data with its own short retention
+       * (Phase 11 GPS points). A backup must not outlive the retention it would bypass.
+       */
+      excludeTableData: z.array(z.string().regex(/^[a-z_][a-z0-9_]*$/)),
+      /** After each backup, restore it into a scratch database and check it (needs CREATEDB). */
+      restoreDrillAfterBackup: z.boolean(),
+    }),
   }),
 });
 

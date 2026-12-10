@@ -47,6 +47,14 @@ export const ApiErrorCodeSchema = z.enum([
   'TRACKING_LIMIT',
   /** Phase 12: an advertiser or listing with this id already exists. */
   'ALREADY_EXISTS',
+  /**
+   * Phase 13: the API's startup checks haven't all passed (or one failed since): config, keys,
+   * database, routing engine + its data version, rights registry, safety self-check. No route is
+   * served against unknown data versions.
+   */
+  'NOT_READY',
+  /** Phase 13: a non-essential metered feature is paused because the monthly budget is used up. */
+  'FEATURE_PAUSED',
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 

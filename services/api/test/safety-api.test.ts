@@ -114,7 +114,7 @@ describe('acceptance: a route forced over a below-profile clearance is rejected 
 
   it('if the validation cannot be logged, no route is served', async () => {
     const { app, ctx } = testApp({ providers: { routing: engineWith(detour) } });
-    const broken: ValidationLogStore = { record: async () => Promise.reject(new Error('db down')), get: async () => null, byRoute: async () => [] };
+    const broken: ValidationLogStore = { record: async () => Promise.reject(new Error('db down')), get: async () => null, byRoute: async () => [], summary: async () => ({ validations: 0, rejections: 0, top_hazards: [] }) };
     ctx.validations = broken;
     const res = await plan(app, (await createProfile(app)).id);
     expect(res.statusCode).toBe(503);

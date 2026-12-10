@@ -9,4 +9,7 @@ export const dev: DeepPartial<AppConfig> = {
     // Developer sandbox ceiling — keeps accidental loops from running up a bill.
     monthlyUsd: { total: 50 },
   },
+  // Phase 13: the startup sequence runs in dev too, and no route is planned or validated until it
+  // passes; but the map, profiles and directories stay usable before a routing graph is built.
+  ops: { readiness: { holdAllUntilReady: false } },
 };

@@ -2,7 +2,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
 .DEFAULT_GOAL := help
-.PHONY: help setup install env up up-routing down logs ps test test-node test-mobile test-pg typecheck check smoke rights-doc migrate routing-deps tiles routing-it extract routing-nynj golden restrictions-fetch restrictions-build
+.PHONY: help setup install env up up-routing down logs ps test test-node test-mobile test-pg typecheck check smoke rights-doc migrate routing-deps tiles routing-it extract routing-nynj golden restrictions-fetch restrictions-build pilot-up pilot-down pilot-ps pilot-logs prod-up prod-down prod-ps prod-logs ops-drill
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -83,3 +83,40 @@ rights-doc: ## Regenerate docs/RIGHTS.md from the rights registry
 
 migrate: ## Apply DB migrations to $$DATABASE_URL
 	npm -w @drayvision/api run migrate
+
+# ---- Phase 13: pilot / prod stacks (separate env files, keys, volumes, budgets) ----------------
+PILOT := GIT_SHA=$$(git rev-parse --short HEAD) docker compose --env-file .env.pilot -f infra/docker-compose.pilot.yml
+PROD := GIT_SHA=$$(git rev-parse --short HEAD) docker compose --env-file .env.prod -f infra/docker-compose.prod.yml
+
+pilot-up: ## Pilot stack: api, routing, worker, db, cache (+ migrate). Needs .env.pilot and built tiles
+	@test -f .env.pilot || { echo "Missing .env.pilot: cp infra/env/pilot.env.example .env.pilot and fill in the PILOT keys"; exit 1; }
+	@test -f services/routing/data-version.json || { echo "No routing graph: build the dated tile set first (make tiles EXTRACT=... SHA=...)"; exit 1; }
+	$(PILOT) up -d --build
+	@echo "Startup sequence running. /health and /ready answer 503 until it passes."
+
+pilot-down: ## Stop the pilot stack (volumes are kept)
+	$(PILOT) down
+
+pilot-ps: ## Pilot stack status
+	$(PILOT) ps
+
+pilot-logs: ## Tail pilot logs
+	$(PILOT) logs -f --tail=100
+
+prod-up: ## Production stack (its own .env.prod, keys, volumes and budget)
+	@test -f .env.prod || { echo "Missing .env.prod: cp infra/env/prod.env.example .env.prod and fill in the PROD keys"; exit 1; }
+	@test -f services/routing/data-version.json || { echo "No routing graph: build the dated tile set first (make tiles EXTRACT=... SHA=...)"; exit 1; }
+	$(PROD) up -d --build
+
+prod-down: ## Stop the production stack (volumes are kept)
+	$(PROD) down
+
+prod-ps: ## Production stack status
+	$(PROD) ps
+
+prod-logs: ## Tail production logs
+	$(PROD) logs -f --tail=100
+
+ops-drill: ## Phase 13 drills on a throwaway database: backup + restore, shared meter, alerts (PG_IT_URL=...)
+	@test -n "$(PG_IT_URL)" || { echo "usage: make ops-drill PG_IT_URL=postgres://user@host:port/db (the user must be allowed to CREATE DATABASE)"; exit 1; }
+	PG_IT_URL=$(PG_IT_URL) npx vitest run services/api/test/ops-pg.test.ts

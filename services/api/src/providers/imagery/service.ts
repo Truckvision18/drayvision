@@ -1,6 +1,6 @@
 import { haversineM, type LngLat, type StreetImage, type StreetLevel } from '@drayvision/shared';
 import type { AppConfig } from '../../../config/index.js';
-import { meteredCall, stableKey, type MeteredDeps } from '../../cache/metered.js';
+import { FeaturePausedError, meteredCall, stableKey, type MeteredDeps } from '../../cache/metered.js';
 import { HttpError } from '../../errors.js';
 import type { BinaryResource } from '../types.js';
 import type { ImageryProvider, ImageryProviders, StreetLevelImage } from './types.js';
@@ -20,6 +20,9 @@ export const STREET_LEVEL_MESSAGES = {
  *     fallback (Google Street View Static). A primary that fails (error, rights, budget) does not
  *     trigger a paid fallback call: the section says imagery is unavailable instead.
  *  3. Every adapter call goes through meteredCall (rights → cache → budget → call → meter).
+ *  4. Phase 13: once the monthly budget reaches the first degradation step
+ *     (STREET_VIEW_FALLBACK_OFF), the fallback is not asked at all and its images are refused;
+ *     the primary (Mapillary, free) keeps working.
  *
  * A suitable image has a capture date and was taken within the search radius. Old or distant
  * images stay suitable but are labelled (age / proximity) and always show their capture date.
@@ -85,6 +88,8 @@ export class StreetLevelImagery {
       return { status: 'OK', provider: primary.name, fallback_used: false, images, message: null };
     }
     if (!fallback) return { status: 'NO_COVERAGE', provider: null, fallback_used: false, images: [], message: STREET_LEVEL_MESSAGES.NO_COVERAGE };
+    // Budget ladder step 1: no fallback while it's paused. We didn't look, so we don't claim "no coverage".
+    if (this.fallbackPaused(fallback)) return { status: 'UNAVAILABLE', provider: null, fallback_used: false, images: [], message: STREET_LEVEL_MESSAGES.UNAVAILABLE };
     try {
       const fb = this.suitable(target, await this.search(fallback, target));
       if (fb.length === 0) return { status: 'NO_COVERAGE', provider: null, fallback_used: true, images: [], message: STREET_LEVEL_MESSAGES.NO_COVERAGE };
@@ -93,6 +98,11 @@ export class StreetLevelImagery {
     } catch {
       return { status: 'UNAVAILABLE', provider: null, fallback_used: true, images: [], message: STREET_LEVEL_MESSAGES.UNAVAILABLE };
     }
+  }
+
+  /** Is this the fallback, paused by the budget ladder (Phase 13)? */
+  private fallbackPaused(p: ImageryProvider): boolean {
+    return p === this.providers.fallback && this.deps.meter.isDegraded('STREET_VIEW_FALLBACK_OFF');
   }
 
   /** The adapter serving `/imagery/street/:provider/:id`, or null when none by that name is configured. */
@@ -120,6 +130,7 @@ export class StreetLevelImagery {
         );
       }
     }
+    if (this.fallbackPaused(p)) throw new FeaturePausedError('Backup street-level imagery is paused for the rest of the month.');
     const key = stableKey({ op: 'street-image', p: p.name, id, h: headingDeg });
     let cacheable = false;
     const r = await meteredCall(this.deps, { provider: p.imageMeter, rightsId: p.rightsId, key }, async () => {

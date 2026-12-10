@@ -36,6 +36,16 @@ import { SponsoredService } from '../src/sponsored/service.js';
 import { MemorySponsoredStore } from '../src/sponsored/store.js';
 import { DEV_METRICS_PSEUDONYM_KEY, MetricsService } from '../src/metrics/service.js';
 import { MemoryMetricsStore } from '../src/metrics/store.js';
+import { Alerter, budgetAlert, MemoryAlertStore } from '../src/ops/alerts.js';
+import type { OpsLogger } from '../src/ops/log.js';
+import { contextChecks, Readiness } from '../src/ops/readiness.js';
+import { MemoryOpsStore } from '../src/ops/store.js';
+
+/**
+ * Phase 13: prod has no budget until one is set from the pilot's actuals, and refuses to load
+ * without one. Tests that load the prod config give it this stand-in.
+ */
+export const PROD_BUDGET: DeepPartial<AppConfig> = { budgets: { monthlyUsd: { total: 2_500 } } };
 
 export const ACCOUNT = 'acct-test-1';
 export const OTHER_ACCOUNT = 'acct-test-2';
@@ -158,13 +168,25 @@ export function testContext(
     now?: () => Date;
     /** Phase 12: route / toll / validation ids (default: random UUIDs). */
     ids?: () => string;
+    /**
+     * Phase 13: 'ready' (default) = the API has passed its startup checks; 'checks' = the real
+     * startup sequence against this context (call ctx.readiness.check() to run it).
+     */
+    readiness?: 'ready' | 'checks';
+    /** Phase 13: where alerts are logged (default: nowhere). */
+    log?: OpsLogger;
+    /** Phase 13: the meter's clock (default: real time). */
+    meterNow?: () => Date;
   } = {},
 ): AppContext {
   const config = loadConfig('test', opts.config ?? {}, {});
   const facilities = opts.facilities ?? [facility, noEntranceFacility];
   let tick = 0;
   const cache = new MemoryCache(config.cache.memoryMaxEntries);
-  const meter = new Meter(config.budgets);
+  const meter = new Meter(config.budgets, opts.meterNow ? { now: opts.meterNow } : {});
+  const silent: OpsLogger = { info: () => undefined, warn: () => undefined, error: () => undefined };
+  const alerts = new Alerter({ store: new MemoryAlertStore(), log: opts.log ?? silent, environment: config.environment, webhookUrl: null, webhookTimeoutMs: 1000, repeatAfterMinutes: config.ops.alerts.repeatAfterMinutes, now: () => new Date() });
+  meter.onEvent((e) => void alerts.raise(budgetAlert(e)));
   // A test that simulates pilot / prod gets the production camera registry — what a real pilot
   // loads (the fixture registry's mock cameras are, correctly, refused there).
   const devLike = config.environment === 'dev' || config.environment === 'test';
@@ -188,6 +210,7 @@ export function testContext(
       routingGraphVersion: 'not-built',
       routingRegion: 'test-region',
       routingEngineVersion: null,
+      routingDataVersionSha256: null,
     },
     tiles: opts.tiles === undefined ? mockTileUpstream : opts.tiles,
     mapUsage: new MemoryMapUsage(),
@@ -234,6 +257,9 @@ export function testContext(
       now: () => ctx.now(),
     }),
     metrics: new MetricsService({ config, store: new MemoryMetricsStore(), events: sponsoredStore, cache, pseudonymKey: DEV_METRICS_PSEUDONYM_KEY, now: () => ctx.now() }),
+    readiness: Readiness.alreadyReady(new Date(Date.UTC(2026, 10, 6, 12, 0, 0))),
+    alerts,
+    ops: new MemoryOpsStore(),
     env: opts.env ?? {},
     build: { version: '0.1.0', gitSha: 'test' },
     external: { db: false, cache: false },
@@ -241,6 +267,7 @@ export function testContext(
     now: opts.now ?? (() => new Date(Date.UTC(2026, 10, 6, 12, 0, 0) + tick++ * 1000)),
     ids: opts.ids ?? randomUUID,
   };
+  if (opts.readiness === 'checks') ctx.readiness = new Readiness({ checks: contextChecks(ctx, { expectedMigration: null }), alerter: alerts, now: () => new Date() });
   return ctx;
 }
 

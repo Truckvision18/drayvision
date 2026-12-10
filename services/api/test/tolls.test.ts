@@ -146,7 +146,8 @@ describe('never block routing over a toll failure', () => {
   it('our own monthly budget hard stop → unavailable (BUDGET), routing unaffected', async () => {
     const { app } = testApp({
       providers: { routing: engineWith(longRoute, otherRoute) },
-      config: { budgets: { unitCostUsd: { tolls: 0.01 }, monthlyUsd: { tolls: 0.01 }, hardStopAtFraction: 1 } },
+      // one call = 0.01 / 0.008 = 125 % of the toll budget = the hard stop
+      config: { budgets: { unitCostUsd: { tolls: 0.01 }, monthlyUsd: { tolls: 0.008 } } },
     });
     const body = RouteResponseSchema.parse((await plan(app, (await createProfile(app)).id)).json());
     expect(body.routes.map((r) => r.toll.status)).toEqual(['ESTIMATED', 'UNAVAILABLE']);

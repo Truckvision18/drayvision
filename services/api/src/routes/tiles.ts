@@ -42,7 +42,7 @@ export function registerTileRoutes(app: FastifyInstance, ctx: AppContext): void 
   // ---- config ---------------------------------------------------------------------------------
   app.get('/tiles/config', async (req, reply) => {
     reply.header('cache-control', 'no-cache'); // cheap to revalidate; must reflect a flag flip promptly
-    return buildTileConfig(config, ctx.env, baseOf(req));
+    return buildTileConfig(config, ctx.env, baseOf(req), { prefetchPaused: meter.isDegraded('TILE_PREFETCH_OFF') });
   });
 
   // ---- proxy ----------------------------------------------------------------------------------
@@ -79,7 +79,12 @@ export function registerTileRoutes(app: FastifyInstance, ctx: AppContext): void 
       if (source === 'maptiler' && meter.budgetState('tiles') === 'hard-stop') {
         throw new HttpError(503, 'BUDGET_EXCEEDED', 'Monthly map budget reached; the base map is paused until the budget resets or is raised.');
       }
-      res = await upstream.fetch(path, query, { ifNoneMatch, ifModifiedSince });
+      try {
+        res = await upstream.fetch(path, query, { ifNoneMatch, ifModifiedSince });
+      } catch (e) {
+        if (source === 'maptiler') meter.recordError('tiles'); // provider error rates (Phase 13)
+        throw e;
+      }
       wentUpstream = true;
     }
 

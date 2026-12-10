@@ -127,6 +127,18 @@ export class MetricsService {
     };
   }
 
+  /**
+   * Phase 13 reports: active drivers and route sessions over [fromDay, toDay]. Drivers are
+   * pseudonymous devices whose key changes each month, so a range crossing a month boundary can
+   * count one phone twice (reports say so).
+   */
+  async range(fromDay: string, toDay: string): Promise<{ active_drivers: number; route_sessions: number }> {
+    // `toDay` is inclusive here; the store's upper bound is exclusive.
+    const until = dayOf(new Date(Date.parse(`${toDay}T00:00:00.000Z`) + DAY_MS));
+    const [act, routeSessions] = await Promise.all([this.d.store.activity(fromDay, until), this.d.store.counter('route_sessions', fromDay, until)]);
+    return { active_drivers: act.drivers, route_sessions: routeSessions };
+  }
+
   /** Deletes pseudonymous activity rows past metrics.activityRetentionDays. */
   async maintenance(): Promise<{ activity_rows_deleted: number; before: string }> {
     const before = dayOf(new Date(this.d.now().getTime() - this.d.config.metrics.activityRetentionDays * DAY_MS));

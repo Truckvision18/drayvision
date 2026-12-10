@@ -8,7 +8,7 @@ services/api/         Node/TS API (Fastify) — the ONLY place metered keys live
 services/routing/     Self-hosted Valhalla config + reproducible OSM tile build
 packages/shared/      Shared domain types (TruckProfile, Route, Hazard, Facility, Camera, TollEstimate)
 data/                 Verified restriction datasets, golden-route corpus, facility seeds
-infra/                docker-compose (api + db + cache [+ routing]) and .env.example
+infra/                docker-compose: dev (api + db + cache [+ routing]), pilot + prod stacks; env examples
 docs/                 RIGHTS.md (generated) and COSTS.md (verified figures only)
 ```
 
@@ -82,8 +82,13 @@ The app opens to an empty map on the **Plan** screen. The map style comes from
 |---|---|
 | Start / stop the stack | `make up` / `make down` |
 | Logs / status | `make logs` / `make ps` |
-| Health + data versions | `curl localhost:8080/health` |
-| Metering snapshot (calls, cache hits, spend) | `curl localhost:8080/meter` |
+| Health + data versions | `curl localhost:8080/health` (503 until the startup sequence passes) |
+| Ready? (container healthcheck / load balancer) | `curl localhost:8080/ready` |
+| Metering snapshot (calls, cache hits, spend) | `curl -H "x-ops-token: …" localhost:8080/meter` (no token needed in dev) |
+| Pilot stack (Phase 13) | `cp infra/env/pilot.env.example .env.pilot`, fill in, then `make pilot-up` / `make pilot-ps` / `make pilot-logs` / `make pilot-down` |
+| Production stack | `make prod-up` (its own `.env.prod`; refuses to serve until prod has its own budget) |
+| Budget, alerts, reports, backups | `GET /ops/budget`, `/ops/alerts`, `/ops/reports`, `/ops/backups`, `/ops/retention` (ops token) |
+| Backup + restore drill on a throwaway database | `make ops-drill PG_IT_URL=postgres://…` |
 | Smoke test against a running stack | `make smoke` (`SMOKE_API_URL=…` to point elsewhere) |
 | Apply DB migrations to `$DATABASE_URL` | `make migrate` (the local container applies them on first boot) |
 | Regenerate `docs/RIGHTS.md` after a registry change | `make rights-doc` (a test fails if you forget) |
@@ -94,17 +99,22 @@ The app opens to an empty map on the **Plan** screen. The map style comes from
 
 ### `/health`
 
-`/health` returns `status`, `version`, `git_sha`, `environment`, and
-`data_versions.{routing_graph, restrictions, facilities, rights_registry, camera_registry}`. It
-also returns `dependencies.{db, cache, routing}`.
+`/health` returns `status` (`ok`, `degraded` or `not_ready`), `ready`, `version`, `git_sha`,
+`environment` and `data_versions.{routing_graph, routing_engine, restrictions, facilities,
+rights_registry, camera_registry}`. It also returns `dependencies.{db, cache, routing}`, the
+startup sequence step by step (`readiness`), each traffic feed's last successful poll
+(`feeds`), each camera source's last good fetch (`camera_sources`) and today's upstream error
+rate per metered provider (`provider_errors`).
 
-- `routing_graph` is the OSM extract date recorded by `build-tiles.sh`, or `not-built`.
-- Until Phase 4 builds a graph, `routing` reports `down` and the status is `degraded`. db and
-  cache should be `up`.
+- `routing_graph` is the OSM extract date recorded by `build-tiles.sh`, or `not-built`;
+  `routing_engine` is the Valhalla version it was built for.
+- It answers **503** while the API is not ready (Phase 13). In dev without a built graph the
+  sequence stops at `ROUTING`: routes are refused, the rest of the API works (`make smoke`
+  accepts this in dev only).
 
 ### API routes
 
-Public: `/health`, `/meter`, `/traffic?bbox=`, `/facilities[?bbox=]`, `/facilities/:id`,
+Public: `/health`, `/ready`, `/traffic?bbox=`, `/facilities[?bbox=]`, `/facilities/:id`,
 `/tiles/style.json`, `/tiles/proxy/*`.
 
 Per account (see [Truck profiles](#truck-profiles)): `/profiles…`, `POST /route`,
@@ -140,7 +150,10 @@ Ops (need `x-ops-token` outside dev/test): `GET /meter`, `GET /traffic/feeds`, `
 `GET /safety/validations?route_id=`, `GET|POST /review/hazard-reports…`, `/moderation/…` (Phase 10 queue,
 decisions, operator flags, log, maintenance), `GET /ports/directory`, `POST /ports/maintenance` (Phase 11),
 `/advertising/advertisers…`, `/advertising/listings…` (incl. `POST …/attributes/:key/verification`),
-`GET /advertising/events?from=&to=`, `GET /metrics/summary?month=`, `POST /metrics/maintenance` (Phase 12).
+`GET /advertising/events?from=&to=`, `GET /metrics/summary?month=`, `POST /metrics/maintenance` (Phase 12),
+`GET /ops/readiness`, `POST /ops/readiness/check`, `GET /ops/budget`, `GET /ops/alerts`,
+`GET /ops/reports[/:kind/:start]`, `POST /ops/reports/generate`, `GET /ops/retention`,
+`GET /ops/backups` (Phase 13; served even while not ready).
 
 Every request and response body is defined once in `packages/shared` as a zod schema, and the
 TypeScript types are derived from it. Every error is `{ error: CODE, message }` (`ApiErrorSchema`).
@@ -272,6 +285,87 @@ as inches typed into a metres field.
 **Database:** existing local databases need migration 002 (`make migrate`). New ones get it
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
+
+## Phase 13: operations — costs, monitoring, deployment
+
+The app is free to drivers, so uncontrolled metered usage is treated as a bug. Everything below
+runs in pilot and prod; dev runs the same code with a $50 sandbox budget.
+
+### Deployment
+
+`infra/docker-compose.pilot.yml` (and `infra/docker-compose.prod.yml`, identical apart from its
+name, env file and environment; a test keeps them in step) runs:
+
+| Service | What | Restart | Volumes |
+|---|---|---|---|
+| `db` | Postgres 16 + PostGIS | unless-stopped | `db-data` |
+| `cache` | Redis | unless-stopped | — |
+| `routing` | Valhalla 3.9.1 (pinned digest) serving the dated tile set; never rebuilds on start | unless-stopped | `services/routing/valhalla_tiles` |
+| `migrate` | one-shot: applies `services/api/migrations`, exits 0 | no | — |
+| `api` | the API; published on `127.0.0.1:8080` by default (TLS proxy in front) | unless-stopped | `data/` read-only (restriction / facility / camera / port datasets), `services/routing` read-only (`data-version.json`), `contributions` |
+| `worker` | feed polling, image + port maintenance, retention, ops sweep, reports, backups | unless-stopped | as api, plus `backups` |
+
+**Startup sequence, every start, no exceptions:** load config → verify keys → DB reachable and
+migrated (meter month loaded) → routing engine healthy with the extract version recorded in
+`data-version.json` (Valhalla `/status`: `version` and `tileset_last_modified` must match what
+the graph was built for and what the engine served at startup) → rights registry → safety
+self-check (the validator must reject a synthetic unsafe route) → serve. Any failure: `/health`
+and `/ready` answer 503, nothing but health / ready / ops is served, and an alert goes out. The
+checks re-run every 15 s (every 2 s until the first pass). A later failure (the routing container
+is killed, the graph is rebuilt under it, the safety layer breaks) stops route planning and
+validation at once — even a cached route — until it recovers. In pilot a dependency that is still
+starting (Valhalla loading tiles) gets 180 s before the alert; config, keys, rights and safety
+alert at once.
+
+**Environments are fully separate:** `.env.pilot` / `.env.prod` (templates in `infra/env/`) carry
+their own provider keys and say whose they are (`DRAYVISION_KEYS_ENV`; a mismatch refuses to
+start). Budgets are per environment, and prod has none until it is set from the pilot's actuals,
+so it refuses to start.
+
+### Cost metering and budgets
+
+Every metered call (tiles, tolls, Street View images, camera fetches, feed polls) is counted per
+provider, per UTC day and per month in the shared `meter_daily` table (synced every 10 s by every
+process). Alerts at 50 / 80 / 100 % of the monthly budget; at 100 % non-essential features degrade
+in this order: Street View fallback off → tile prefetch off (105 %) → camera proxy refresh slowed
+(110 %). Routing, safety validation and traffic alerts never degrade for cost. Details and the
+table: `docs/COSTS.md` §4a. The worker writes a daily ops summary and a weekly one-page cost report
+(spend by provider, cost per active driver, cost per route session): `GET /ops/reports`.
+
+### Health, logging and alerts
+
+- Logs are JSON lines keyed by `request_id` (echoed as `x-request-id`; a sane client value is
+  kept) and, for route decisions, `route_id`. A scrubbing stream removes API keys, tokens, auth
+  headers, secrets from `.env` and driver coordinates (pairs, `lat`/`lng`/`bbox`/`near` params,
+  location fields) before anything is written. `ops-logging.test.ts` proves it.
+- Alerts go to the log, the `ops_alerts` table and `ALERT_WEBHOOK_URL` (generic JSON), deduplicated
+  per key (one per outage; budget thresholds once a month). **CRITICAL is reserved for the safety
+  layer** (`SAFETY_VALIDATION_ERROR`, `SAFETY_VALIDATION_OUTAGE`). Others: `NOT_READY`,
+  `FEED_STALE`, `CAMERA_SOURCE_STALE`, `BUDGET_*`, `DAILY_CALLS`, `MODERATION_BACKLOG`,
+  `PORT_PIPELINE_FAILURE`, `RETENTION_FAILURE`, `BACKUP_FAILURE`, `REPORT_*`.
+
+### Backups and retention
+
+- The worker takes a daily `pg_dump` (custom format) with a manifest (sha256, schema version, row
+  count per table from the same snapshot), keeps 30 days, and restore-drills each one into a
+  scratch database (checksum, schema, every table's rows), then drops it. Raw Phase 11 trip data
+  (`port_trace_points`, `port_tracking_sessions`, `port_gate_events`) is dumped as structure only:
+  a backup must not outlive the 30-day raw retention.
+- Restriction datasets are versioned files (`data/restrictions/versions`), and every route records
+  the version it was validated against, so any historical decision can be replayed (Phase 5).
+- Retention jobs (Phase 10 contribution originals past their deletion date and entrance decay,
+  Phase 11 raw trip positions and gate events past 30 days, Phase 12 activity days) write a
+  deletion report to `retention_log` (`GET /ops/retention`); a failure alerts.
+
+### Phase 13 acceptance
+
+```bash
+npx vitest run services/api/test/ops-*.test.ts services/api/test/deploy.test.ts
+PG_IT_URL=postgres://… npx vitest run services/api/test/ops-pg.test.ts   # real pg_dump / pg_restore drill
+```
+
+`docker compose up` itself needs a Docker host (not available in the build environment): run
+`make pilot-up` on the pilot host and check `curl -s 127.0.0.1:8080/health`.
 
 ## Phase 12: sponsored locations & advertisers
 
@@ -681,11 +775,12 @@ The driver sees the right entrance, and what it looks like, before starting the 
 | `test` | all mocked | unverified allowed | none |
 | `dev` | MapTiler + Valhalla; rest mocked | unverified allowed | $50 |
 | `pilot` | all live | **verified only** | $2,500 (top of the preliminary planning range; see COSTS.md) |
-| `prod` | all live | **verified only** | set from Phase 13 actuals before scaling |
+| `prod` | all live | **verified only** | none yet: prod refuses to start until it is set from the pilot's actuals (weekly cost reports) |
 
 ## Known scaffold limits
 
-- Valhalla runs only under the `routing` profile, because it needs built tiles first.
+- In the dev stack Valhalla runs only under the `routing` profile, because it needs built tiles
+  first. The pilot / prod stacks always run it (`make pilot-up` checks the graph exists).
 - MapTiler proxy use needs MapTiler's written approval before pilot (see `docs/COSTS.md` §3a).
   Until then, pilot/prod must use `TILE_DELIVERY=direct` or `TILE_SOURCE=self-hosted`.
 - Account sign-in isn't built: profiles use a dev-only `x-account-id` header, and pilot/prod
@@ -693,7 +788,11 @@ The driver sees the right entrance, and what it looks like, before starting the 
 - `data/facilities` ships **empty on purpose**: no unverified data goes in.
   `data/restrictions` holds only sourced records (see its README), and `data/test-routes` only
   cases with evidence.
-- Metering is in memory for now. Phase 13 persists it to the `metered_calls` table.
+- Phase 13: hosting, database and monitoring aren't priced (`budgets.fixedMonthlyUsd` is null), so
+  budget fractions count metered provider spend only until they are.
+- Phase 13: backups stay on the worker's `backups` volume; copying them off the host is not built.
+  Contribution photos (the `contributions` volume) are not in the database dump.
+- Phase 13: alerts go to a generic JSON webhook; no paging service is chosen.
 - Destination search only knows facilities in our directory (no geocoder is chosen). With
   `data/facilities` empty, the pilot can preview nothing until facilities are added with
   evidence.
@@ -745,6 +844,9 @@ gate needs at least the following:_
 - [ ] NYSDOT / NJDOT posted-bridge weight values ingested (load-posted bridges currently reject every truck)
 - [ ] Every rights registry entry in use is `verified` (pilot/prod refuse others)
 - [ ] `docs/COSTS.md` planning range replaced by Phase 13 metered actuals
+- [ ] Phase 13: `make pilot-up` on the pilot host brings the stack up clean; `/health` shows every data version; killing `routing` gives not-ready + an alert
+- [ ] Phase 13: the API image builds (verifies the `postgresql16-client` package) and the worker's first backup + restore drill pass on the pilot database
+- [ ] Phase 13: `ALERT_WEBHOOK_URL` reaches whoever is on call; `budgets.fixedMonthlyUsd` set from the hosting invoice; prod budget set from pilot actuals
 - [ ] Restriction dataset version stamped on every route and visible in `/health`
 - [ ] Parked-only gate (Phase 8) verified on real devices, iOS and Android: cameras, previews, uploads, sponsored content and the stops directory are all unavailable while moving
 - [ ] Every camera shown is in the camera rights registry with its evidence; `AUTHORIZED_EMBED` only with written authorization on file

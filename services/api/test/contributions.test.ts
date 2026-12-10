@@ -22,7 +22,7 @@ import { ContributionService } from '../src/contributions/service.js';
 import { MemoryContributionStore } from '../src/contributions/store.js';
 import { NoPhotoZones } from '../src/contributions/zones.js';
 import { mockRouting } from '../src/providers/mock.js';
-import { DEPARTURE, auth, createProfile, facility, noEntranceFacility, origin, testApp } from './helpers.js';
+import { DEPARTURE, PROD_BUDGET, auth, createProfile, facility, noEntranceFacility, origin, testApp } from './helpers.js';
 
 /**
  * Phase 10 acceptance: driver-contributed facility intelligence & moderation.
@@ -225,7 +225,7 @@ describe('Phase 10 · 1. the upload pipeline blurs faces and plates and strips m
     const note = await a.inject({ method: 'POST', url: '/contributions/notes', headers: auth('drv-a'), payload: { facility_id: 'fac-3', check_in_procedure: 'Window 2, show BOL', vehicle_state: 'PARKED' } });
     expect(note.statusCode).toBe(201);
     // Every real environment ships with 'none'; the fixture detector is refused outside tests.
-    for (const env of ['dev', 'pilot', 'prod'] as const) expect(loadConfig(env).contributions.redaction.detector).toBe('none');
+    for (const env of ['dev', 'pilot', 'prod'] as const) expect(loadConfig(env, env === 'prod' ? PROD_BUDGET : {}).contributions.redaction.detector).toBe('none');
     expect(() => createDetector('fixture', 'dev')).toThrow(/tests only/);
     expect(createDetector('none', 'prod')).toBeNull();
   });

@@ -245,6 +245,24 @@ export const rightsRegistry: readonly RightsEntry[] = [
   },
 ];
 
+/**
+ * Phase 13 readiness: the registry is internally consistent — unique ids, a known status, and no
+ * entry marked verified without who checked, when, and the governing terms. Returns the problems.
+ */
+export function validateRightsRegistry(entries: readonly RightsEntry[] = rightsRegistry): string[] {
+  const problems: string[] = [];
+  const ids = new Set<string>();
+  for (const e of entries) {
+    if (ids.has(e.id)) problems.push(`duplicate rights entry "${e.id}"`);
+    ids.add(e.id);
+    if (!['unverified', 'verified', 'prohibited'].includes(e.status)) problems.push(`"${e.id}" has unknown status "${String(e.status)}"`);
+    if (e.status === 'verified' && (!e.verifiedAt || !e.verifiedBy || !e.termsUrl)) problems.push(`"${e.id}" is marked verified without verifiedAt, verifiedBy and termsUrl`);
+    if (e.maxCacheTtlSeconds !== null && e.maxCacheTtlSeconds < 0) problems.push(`"${e.id}" has a negative cache TTL`);
+  }
+  if (entries.length === 0) problems.push('the rights registry is empty');
+  return problems;
+}
+
 export function getRights(id: string): RightsEntry | undefined {
   return rightsRegistry.find((r) => r.id === id);
 }
