@@ -20,11 +20,14 @@ const ARROWS: Partial<Record<ManeuverType, string>> = {
   'roundabout-enter': '↻',
 };
 
+/** The arrow drawn for a maneuver (straight on when there is no better one). */
+export const maneuverArrow = (type: ManeuverType): string => ARROWS[type] ?? '↑';
+
 /** Big, glanceable next-maneuver banner: arrow, distance, instruction. */
 export function ManeuverBanner({ maneuver, distanceM }: { maneuver: Maneuver; distanceM: number }) {
   return (
     <View style={styles.banner} testID="maneuver-banner" accessibilityLiveRegion="polite">
-      <Text style={styles.arrow}>{ARROWS[maneuver.type] ?? '↑'}</Text>
+      <Text style={styles.arrow}>{maneuverArrow(maneuver.type)}</Text>
       <View style={styles.text}>
         <Text style={styles.distance}>{formatDistance(distanceM)}</Text>
         <Text style={styles.instruction} numberOfLines={2}>
@@ -36,7 +39,8 @@ export function ManeuverBanner({ maneuver, distanceM }: { maneuver: Maneuver; di
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#14532d', padding: space.md },
+  // Navy, like the phone layout's turn banner (Addendum v1.3 rule 2).
+  banner: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.navy, padding: space.md },
   arrow: { color: '#fff', fontSize: 48, width: 64, textAlign: 'center' },
   text: { flex: 1 },
   distance: { color: '#fff', fontSize: 30, fontWeight: '800' },

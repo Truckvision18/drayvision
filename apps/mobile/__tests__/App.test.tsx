@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import App from '../src/App';
 import { fakeApi, memoryStore } from './fakeApi';
 import { north, profile } from './fixtures';
-import { boot, fakeGps, longPress, planTo } from './harness';
+import { boot, fakeGps, longPress, planTo, sheetSnap } from './harness';
 
 describe('App', () => {
   it('launches to an empty map on the Plan screen, styled via our API tile proxy', async () => {
@@ -19,7 +19,6 @@ describe('App', () => {
   it('switches between the screens', async () => {
     await boot();
     for (const [tab, id] of [
-      ['navigate', 'screen-Navigate'],
       ['kbyg', 'screen-KnowBeforeYouGo'],
       ['port', 'screen-Port'],
       ['stops', 'screen-Stops'],
@@ -29,9 +28,12 @@ describe('App', () => {
       fireEvent.press(screen.getByTestId(`tab-${tab}`));
       expect(screen.getByTestId(id)).toBeTruthy();
     }
-    // Truck profiles open from the header's "My Truck" chip.
+    // Five tabs only (v1.1 / v1.3): guidance is the Map tab during a trip, not a tab of its own.
+    expect(screen.getAllByRole('tab').map((t) => t.props.testID)).toEqual(['tab-plan', 'tab-kbyg', 'tab-reports', 'tab-port', 'tab-stops']);
+    // Truck profiles open from the fit strip ("My Truck" chip), at full height.
     fireEvent.press(screen.getByTestId('my-truck-chip'));
     expect(screen.getByTestId('screen-Settings')).toBeTruthy();
+    expect(sheetSnap()).toBe('full');
   });
 
   it('plans for the active profile, previews, starts, guides turn-by-turn and arrives', async () => {
@@ -54,7 +56,9 @@ describe('App', () => {
     await gps.push(0.01, 0.01);
     expect(screen.getByTestId('arrived-banner')).toBeTruthy();
     fireEvent.press(screen.getByTestId('end-trip'));
-    expect(screen.getByText('No active trip — plan one on the Map tab.')).toBeTruthy();
+    // Back to the planning layout, ready for the next trip.
+    expect(screen.getByTestId('phone-shell')).toBeTruthy();
+    expect(screen.getByText('Long-press the map to set a destination')).toBeTruthy();
   });
 
   it('reroutes from the current position when the driver leaves the route', async () => {

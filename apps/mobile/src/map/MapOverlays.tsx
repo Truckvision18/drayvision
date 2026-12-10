@@ -15,11 +15,17 @@ export function MapOverlays({
   data,
   visible,
   anchors,
+  facilityKinds,
   onSponsoredPress,
 }: {
   data: OverlayData;
   visible: LayerToggles;
   anchors: boolean;
+  /**
+   * Addendum v1.3: which facility kinds the facilities layer draws (the Parking and Scales map
+   * buttons pick TRUCK_PARKING / SCALE; the facilities switch the rest). Omitted: every kind.
+   */
+  facilityKinds?: readonly string[];
   /** A sponsored pin was tapped (planning map): the screen shows its labelled detail. */
   onSponsoredPress?: (listingId: string) => void;
 }) {
@@ -50,6 +56,7 @@ export function MapOverlays({
                 type={spec.type as never}
                 paint={spec.paint as never}
                 layout={{ ...(spec.layout ?? {}), visibility: shown ? 'visible' : 'none' } as never}
+                {...(layer === 'facilities' && facilityKinds ? { filter: ['in', ['get', 'kind'], ['literal', [...facilityKinds]]] as never } : {})}
                 {...(anchors ? { beforeId: beforeIdFor(layer) } : {})}
               />
             ))}

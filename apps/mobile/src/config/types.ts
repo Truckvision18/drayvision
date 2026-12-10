@@ -19,6 +19,11 @@ export interface MobileConfig {
     maxZoom: number;
     /** Overlay layers on when the app starts (the driver can toggle them). */
     defaultLayers: { hazards: boolean; traffic: boolean; cameras: boolean; facilities: boolean; sponsored: boolean };
+    /**
+     * Addendum v1.3: the Parking and Scales map buttons. They show the TRUCK_PARKING and SCALE
+     * facility kinds; the facilities switch covers every other kind.
+     */
+    defaultKindLayers: { parking: boolean; scales: boolean };
     /** Wait this long after the map stops moving before fetching overlay data for the new view. */
     overlayFetchDebounceMs: number;
   };
@@ -122,6 +127,63 @@ export interface MobileConfig {
     maxRoutes: number;
     /** Origins within this many decimal degrees (~11 m per 0.0001) share a cache entry. */
     originRoundingDecimals: number;
+  };
+  /**
+   * Addendum v1.3: the iPhone layout (points). Designed at 393 × 852 and checked at 375–430 pt
+   * widths. Every floating element is placed from these numbers plus the device's safe-area
+   * insets (src/phone/layout.ts).
+   */
+  phone: {
+    /** Horizontal inset of floating controls from the safe-area edges. */
+    edgeInset: number;
+    /** Gap between stacked floating elements. */
+    gap: number;
+    /** Gap between the top safe-area edge (below the Dynamic Island / notch) and the status row. */
+    topGap: number;
+    /** Gap between the tab bar and the bottom safe-area edge (above the home indicator). */
+    bottomGap: number;
+    /** Minimum tap target, both directions. */
+    minTarget: number;
+    /** Status row: the data-status pill and the Parked/Driving toggle. */
+    statusRowHeight: number;
+    searchHeight: number;
+    /** Search input text size: 16 or more stops iOS zooming the page on focus (web clip). */
+    searchFontSize: number;
+    bannerHeight: number;
+    tabBarHeight: number;
+    /** Smallest body text anywhere in the phone layout. */
+    minFontSize: number;
+    /** Right-edge map buttons: circle size, label line under it, spacing between buttons. */
+    control: { size: number; labelHeight: number; spacing: number; cellWidth: number };
+    /** Room kept above the sheet for the map attribution line (always on screen while the map is). */
+    attributionHeight: number;
+    sheet: {
+      /** Peek height: fit strip + arrival line + GO, nothing else. */
+      peek: number;
+      /** Half height as a fraction of the screen height. */
+      halfFraction: number;
+      /** Snap heights stay at least this far apart (small screens). */
+      minStep: number;
+      /** Grab handle zone at the top of the sheet (the hit area is extended to minTarget). */
+      handleHeight: number;
+      /** Inset of the sheet from the safe-area edges (it floats, like the tab bar). */
+      sideInset: number;
+      /** Release speed (pt per ms) above which a drag counts as a fling toward the next snap. */
+      flingVelocity: number;
+      /** Movement under this (pt) on release is a tap on the handle, not a drag. */
+      tapSlop: number;
+      /** How far (pt) the sheet may be dragged past its smallest / largest snap. */
+      overdrag: number;
+    };
+    /**
+     * Snap animation: a critically damped spring with this response time (s), the shape UIKit
+     * uses for sheet detents. Turned off when the system "Reduce Motion" setting is on.
+     */
+    spring: { responseSeconds: number; restDistance: number; restVelocity: number };
+    /** Report cards (Reports tab) are at least this tall. */
+    reportCardMinHeight: number;
+    /** Ask the API for live-feed status this often (the LIVE / NOT LIVE pill). */
+    liveStatusSeconds: number;
   };
   refresh: {
     trafficSeconds: number;

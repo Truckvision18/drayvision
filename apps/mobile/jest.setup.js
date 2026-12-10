@@ -15,9 +15,18 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     return React.createElement(View, { testID: props.testID ?? 'MapLibreMap', ...props }, children);
   });
   Map.displayName = 'MapLibreMap';
+  // The camera forwards a ref with the imperative API (the phone layout's locate button eases
+  // to the driver's position). One shared set of mocks per test file: jest.requireMock(...).__cameraApi.
+  const cameraApi = { easeTo: jest.fn(), flyTo: jest.fn(), jumpTo: jest.fn(), zoomTo: jest.fn(), setStop: jest.fn() };
+  const Camera = React.forwardRef(({ children, ...props }, ref) => {
+    React.useImperativeHandle(ref, () => cameraApi);
+    return React.createElement(View, { testID: props.testID ?? 'MapLibreCamera', ...props }, children);
+  });
+  Camera.displayName = 'MapLibreCamera';
   return {
+    __cameraApi: cameraApi,
     Map,
-    Camera: host('MapLibreCamera'),
+    Camera,
     Marker: host('MapLibreMarker'),
     GeoJSONSource: host('MapLibreGeoJSONSource'),
     Layer: host('MapLibreLayer'),
@@ -36,6 +45,13 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     },
   };
 });
+
+// The phone sheet animates with a spring unless the system Reduce Motion setting is on. Tests
+// default to Reduce Motion ON so snaps are instant; animation tests opt out per call.
+{
+  const { AccessibilityInfo } = require('react-native');
+  AccessibilityInfo.isReduceMotionEnabled = jest.fn(() => Promise.resolve(true));
+}
 
 // Tests must never hit the network: fail loudly if anything calls fetch unmocked.
 global.fetch = jest.fn(() => Promise.reject(new Error('fetch is not mocked in this test')));

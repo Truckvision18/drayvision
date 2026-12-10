@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { OSM_ATTRIBUTION, type Attribution } from '@drayvision/shared';
 
 /** OSM attribution is mandatory on every map; never drop it even if a config omits it. */
@@ -14,10 +14,10 @@ export const attributionLine = (items: Attribution[]): string => attributionItem
  * required to be shown on screen while the map is displayed"). Each item links to its source.
  * Rendered outside the GL surface so it can never be hidden by map layers.
  */
-export function MapAttribution({ items }: { items: Attribution[] }) {
+export function MapAttribution({ items, style }: { items: Attribution[]; /** Placement override (the phone layout positions it under the banner zone). */ style?: StyleProp<ViewStyle> }) {
   const all = attributionItems(items);
   return (
-    <View style={styles.box} pointerEvents="box-none" testID="map-attribution" accessibilityRole="text" accessibilityLabel={`Map data: ${attributionLine(all)}`}>
+    <View style={[styles.box, style]} pointerEvents="box-none" testID="map-attribution" accessibilityRole="text" accessibilityLabel={`Map data: ${attributionLine(all)}`}>
       {all.map((a) => (
         <Pressable key={a.url} onPress={() => void Linking.openURL(a.url)} accessibilityRole="link" hitSlop={8}>
           <Text style={styles.text}>{a.text}</Text>
@@ -41,5 +41,5 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
     borderRadius: 3,
   },
-  text: { color: '#222', fontSize: 10 },
+  text: { color: '#222', fontSize: 12 },
 });

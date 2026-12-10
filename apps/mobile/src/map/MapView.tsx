@@ -1,6 +1,6 @@
 import React, { forwardRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Camera, Map, UserLocation, type MapRef } from '@maplibre/maplibre-react-native';
+import { Camera, Map, UserLocation, type CameraRef, type MapRef } from '@maplibre/maplibre-react-native';
 import type { DriverContext, LngLat, MapViewKind, Route } from '@drayvision/shared';
 import { useApi } from '../api/ApiContext';
 import type { BBox, MapApi } from '../api/client';
@@ -8,14 +8,14 @@ import { config } from '../config';
 import { useLocation } from '../location/LocationContext';
 import { LayerToggles } from './LayerToggles';
 import { MapAttribution } from './MapAttribution';
-import { useMapLayers } from './MapLayersContext';
+import { shownFacilityKinds, useMapLayers } from './MapLayersContext';
 import { MapOverlays } from './MapOverlays';
 import { useTileConfig } from './TileConfigContext';
 import { useMapSession } from './useMapSession';
 import { useOverlayData } from './useOverlayData';
 
-/** Handle to the map (e.g. snapshots for sharing) — screens import it from here, never from the SDK. */
-export type { MapRef };
+/** Handles to the map (snapshots for sharing) and its camera (recentring) — screens import them from here, never from the SDK. */
+export type { CameraRef, MapRef };
 
 export interface MapViewProps {
   /** Which screen this map is: counted separately in map-session analytics. */
@@ -29,6 +29,15 @@ export interface MapViewProps {
   onBoundsChange?: (bbox: BBox) => void;
   /** Show the layer switches (hidden in turn-by-turn to keep the screen glanceable). */
   showLayerToggles?: boolean;
+  /**
+   * Where the always-visible attribution goes. 'inline' (default): bottom-left of this map.
+   * 'external': the host draws <MapAttribution> itself, somewhere the map's own chrome can't
+   * cover it (Addendum v1.3: the phone layout puts it under the search / banner zone, which the
+   * bottom sheet never covers). A host choosing 'external' must render it.
+   */
+  attribution?: 'inline' | 'external';
+  /** The map camera, for recentring on the driver (the phone layout's locate button). */
+  cameraRef?: React.Ref<CameraRef>;
   api?: MapApi;
   /**
    * Phase 12: the driver context for sponsored pins — what the driver is planning (a port move, a
@@ -48,18 +57,33 @@ export interface MapViewProps {
  * on screen.
  */
 export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(
-  { view, route = null, followUser = false, onLongPress, onBoundsChange, showLayerToggles = true, api: apiProp, sponsoredContext = null, onSponsoredPress, children },
+  {
+    view,
+    route = null,
+    followUser = false,
+    onLongPress,
+    onBoundsChange,
+    showLayerToggles = true,
+    attribution = 'inline',
+    cameraRef,
+    api: apiProp,
+    sponsoredContext = null,
+    onSponsoredPress,
+    children,
+  },
   ref,
 ) {
   const ctxApi = useApi();
   const api = apiProp ?? ctxApi;
   const { tileConfig } = useTileConfig();
   const { permission } = useLocation();
-  const { visible: chosen } = useMapLayers();
+  const { visible: chosen, kinds } = useMapLayers();
   // Driving view = navigation only: never cameras or sponsored content, whatever the toggles say.
   // Sponsored pins (Phase 12) exist only on the planning map, and only in a driver context.
   const context = view === 'plan' ? sponsoredContext : null;
-  const visible = view === 'navigate' ? { ...chosen, cameras: false, sponsored: false } : { ...chosen, sponsored: chosen.sponsored && context !== null };
+  const facilityKinds = shownFacilityKinds(chosen.facilities, kinds);
+  const shown = { ...chosen, facilities: facilityKinds.length > 0 };
+  const visible = view === 'navigate' ? { ...shown, cameras: false, sponsored: false } : { ...shown, sponsored: shown.sponsored && context !== null };
   const [bbox, setBbox] = useState<BBox | null>(null);
   useMapSession(view, api);
   const fetched = useOverlayData(api, bbox, visible, context);
@@ -72,7 +96,7 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(
         style={styles.fill}
         mapStyle={tileConfig.style_url}
         logo={false}
-        attribution // native (i) button too — our overlay below is the always-visible one
+        attribution // native (i) button too — our overlay is the always-visible one
         compass
         onLongPress={onLongPress ? (e) => onLongPress({ lng: e.nativeEvent.lngLat[0], lat: e.nativeEvent.lngLat[1] }) : undefined}
         onRegionDidChange={(e) => {
@@ -82,16 +106,23 @@ export const MapView = forwardRef<MapRef, MapViewProps>(function MapView(
         }}
       >
         <Camera
+          {...(cameraRef ? { ref: cameraRef } : {})}
           initialViewState={{ center: config.map.initialCenter, zoom: config.map.initialZoom }}
           minZoom={config.map.minZoom}
           maxZoom={config.map.maxZoom}
           {...(followUser ? { trackUserLocation: 'course' as const } : {})}
         />
         {permission === 'granted' ? <UserLocation heading /> : null}
-        <MapOverlays data={{ route, ...fetched }} visible={visible} anchors={tileConfig.layer_anchors} {...(onSponsoredPress && context ? { onSponsoredPress } : {})} />
+        <MapOverlays
+          data={{ route, ...fetched }}
+          visible={visible}
+          anchors={tileConfig.layer_anchors}
+          facilityKinds={facilityKinds}
+          {...(onSponsoredPress && context ? { onSponsoredPress } : {})}
+        />
         {children}
       </Map>
-      <MapAttribution items={tileConfig.attribution} />
+      {attribution === 'inline' ? <MapAttribution items={tileConfig.attribution} /> : null}
       {showLayerToggles ? <LayerToggles /> : null}
     </View>
   );

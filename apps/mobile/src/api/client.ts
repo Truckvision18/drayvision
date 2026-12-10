@@ -141,7 +141,15 @@ export interface MapApi {
    * category that context allows come back, each labelled "Sponsored".
    */
   sponsoredPins(context: DriverContext, bbox: BBox): Promise<SponsoredListing[]>;
+  /**
+   * Addendum v1.3: each live traffic feed's last successful poll (from /health), for the LIVE /
+   * NOT LIVE pill. Stale or down feeds keep the "not live" label (the sample-data rule).
+   */
+  liveFeeds(): Promise<LiveFeed[]>;
 }
+
+/** One live feed's state, as /health reports it. */
+export type LiveFeed = HealthResponse['feeds'][number];
 
 /**
  * Traffic cameras (Phase 8). Only cameras in the server's rights registry exist. Images come ONLY
@@ -288,6 +296,10 @@ export class ApiClient implements DrayVisionApi {
 
   health(): Promise<HealthResponse> {
     return this.request(HealthResponseSchema, '/health');
+  }
+
+  async liveFeeds(): Promise<LiveFeed[]> {
+    return (await this.health()).feeds;
   }
 
   route(req: RouteRequest): Promise<RouteResponse> {

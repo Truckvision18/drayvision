@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
   stepBody: { flex: 1 },
   stepText: { color: colors.text, fontSize: 16 },
   badges: { flexDirection: 'row', gap: space.xs, marginTop: 2 },
-  badge: { color: colors.warn, borderColor: colors.warn, borderWidth: 1, borderRadius: 4, paddingHorizontal: 4, fontSize: 11, fontWeight: '700' },
+  badge: { color: colors.warn, borderColor: colors.warn, borderWidth: 1, borderRadius: 4, paddingHorizontal: 4, fontSize: 12, fontWeight: '700' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: space.md, backgroundColor: colors.surface, gap: space.sm },
   footerText: { flexShrink: 1 },
   big: { color: colors.text, fontSize: 22, fontWeight: '700' },

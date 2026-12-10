@@ -9,7 +9,7 @@ import { SPONSORED_BADGE_MIN_FONT } from '../src/sponsored/SponsoredBadge';
 import { colors } from '../src/theme';
 import { fakeApi, memoryStore } from './fakeApi';
 import { profile } from './fixtures';
-import { fakeGps } from './harness';
+import { fakeGps, inSheet } from './harness';
 
 /**
  * Phase 12 (app side): sponsored pins on the planning map, the stops & services directory, the
@@ -200,13 +200,16 @@ describe('Phase 12 — the app asks only in the driver’s real context', () => 
 
     fireEvent.press(screen.getByTestId('tab-port'));
     fireEvent.press(screen.getByTestId('port-segment-map'));
-    expect(screen.getByTestId('map-facility')).toBeTruthy();
-    fireEvent(screen.getByTestId('map-view'), 'regionDidChange', { nativeEvent: { bounds: BBOX } });
+    // The Ports tab's facility map is in the sheet, over the planning map: check that one.
+    const facility = inSheet();
+    expect(facility.getByTestId('map-facility')).toBeTruthy();
+    fireEvent(facility.getByTestId('map-view'), 'regionDidChange', { nativeEvent: { bounds: BBOX } });
     await act(async () => {
       await new Promise<void>((r) => setTimeout(() => r(), 800));
     });
-    expect(visibility('dv-sponsored-pin')).toBe('none');
-    expect(pins()).toEqual([]);
+    expect(facility.getByTestId('layer-dv-sponsored-pin').props.layout.visibility).toBe('none');
+    expect(facility.getByTestId('source-sponsored').props.data.features).toEqual([]);
+    expect(server.sponsored.pins.mock.calls.length).toBe(calls); // the facility map never asks
 
     fireEvent.press(screen.getByTestId('tab-plan'));
     await waitFor(() => screen.getByTestId('start-nav'));
@@ -250,7 +253,7 @@ describe('Phase 12 — the directory: organic and sponsored, in the server’s o
     expect(screen.getByTestId('stops-attribution')).toHaveTextContent('© OpenStreetMap contributors');
     await settled(() => fireEvent.press(screen.getByTestId('directory-organic-osm-park-1')));
     expect(screen.getByTestId('organic-detail')).toBeTruthy();
-    expect(screen.queryByTestId(/sponsored-label/)).toBeNull(); // organic places are never labelled sponsored
+    expect(inSheet().queryByTestId(/sponsored-label/)).toBeNull(); // organic places are never labelled sponsored
   });
 
   it('a query is sent as typed, and an ads-only answer says so', async () => {

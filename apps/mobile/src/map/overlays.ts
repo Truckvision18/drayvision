@@ -64,7 +64,7 @@ export function geoJSONFor(layer: MapLayerId, d: OverlayData): FC {
     case 'facilities':
       return fc(
         d.facilities.flatMap((f) =>
-          f.truck_entrances.map((e) => point(e.coords.lng, e.coords.lat, { facility_id: f.id, name: f.name, primary: e.is_primary, source: e.source })),
+          f.truck_entrances.map((e) => point(e.coords.lng, e.coords.lat, { facility_id: f.id, name: f.name, kind: f.kind, primary: e.is_primary, source: e.source })),
         ),
       );
     case 'sponsored':

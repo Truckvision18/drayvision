@@ -19,6 +19,8 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     dependencyProvider = RCTAppDependencyProvider()
     reactNativeFactory = RCTReactNativeFactory(delegate: self)
     window = UIWindow(windowScene: windowScene)
+    // The app navy (#07182e) behind everything until the first JS frame, matching the launch screen.
+    window?.backgroundColor = UIColor(red: 7.0 / 255.0, green: 24.0 / 255.0, blue: 46.0 / 255.0, alpha: 1.0)
     
     #if DEBUG
     let devMenuConfiguration = RCTDevMenuConfiguration(

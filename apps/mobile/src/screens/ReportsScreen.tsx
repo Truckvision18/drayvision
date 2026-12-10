@@ -1,20 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { feetToMetres, type HazardReport, type HazardReportCreate, type HazardReportKind } from '@drayvision/shared';
 import { useApi } from '../api/ApiContext';
 import { ApiError } from '../api/client';
-import { Button, Chip } from '../components/ui';
+import { Button } from '../components/ui';
 import { MyContributions } from '../contrib/MyContributions';
 import { useLocation } from '../location/LocationContext';
 import { useNav } from '../navigation/NavContext';
 import { activeRoute } from '../navigation/navState';
-import { useParkedGate } from '../safety/parkedGate';
+import { DrivingHint, useParkedGate } from '../safety/parkedGate';
+import { config } from '../config';
 import { colors, space, touch } from '../theme';
 
-const KINDS: Array<{ kind: HazardReportKind; label: string }> = [
-  { kind: 'WRONG_CLEARANCE', label: 'Wrong clearance' },
-  { kind: 'MISSING_RESTRICTION', label: 'Missing restriction' },
-  { kind: 'UNSAFE_INSTRUCTION', label: 'Unsafe instruction' },
+const KINDS: Array<{ kind: HazardReportKind; label: string; icon: string; detail: string }> = [
+  { kind: 'WRONG_CLEARANCE', label: 'Wrong clearance', icon: '🌉', detail: 'The posted bridge height differs from ours' },
+  { kind: 'MISSING_RESTRICTION', label: 'Missing restriction', icon: '⛔', detail: 'A truck ban, weight or size sign we don’t show' },
+  { kind: 'UNSAFE_INSTRUCTION', label: 'Unsafe instruction', icon: '⚠️', detail: 'A turn or road the route shouldn’t use' },
 ];
 
 const STATUS_TEXT: Record<HazardReport['status'], string> = {
@@ -44,7 +45,8 @@ export function ReportsScreen({ onBreakdownHelp }: { onBreakdownHelp?: () => voi
   const [sending, setSending] = useState(false);
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
   const [mine, setMine] = useState<HazardReport[]>([]);
-  const parked = useParkedGate('uploads').open;
+  const gate = useParkedGate('uploads');
+  const parked = gate.open;
 
   const refresh = useCallback(() => {
     api.myHazardReports().then(setMine, () => undefined);
@@ -57,7 +59,11 @@ export function ReportsScreen({ onBreakdownHelp }: { onBreakdownHelp?: () => voi
     return (
       <View style={styles.locked} testID="reports-locked">
         <Text style={styles.lockTitle}>Reports are available when you’re parked</Text>
-        <Text style={styles.muted}>Pull over somewhere safe, then tell us what you saw.</Text>
+        {!gate.open && gate.reason === 'driver-says-driving' ? (
+          <DrivingHint />
+        ) : (
+          <Text style={styles.muted}>Pull over somewhere safe, then tell us what you saw.</Text>
+        )}
       </View>
     );
   }
@@ -122,10 +128,26 @@ export function ReportsScreen({ onBreakdownHelp }: { onBreakdownHelp?: () => voi
       ) : null}
 
       <Text style={styles.h1}>Report a road problem</Text>
-      <View style={styles.kinds}>
-        {KINDS.map((k) => (
-          <Chip key={k.kind} label={k.label} selected={kind === k.kind} onPress={() => setKind(k.kind)} testID={`report-kind-${k.kind}`} />
-        ))}
+      {/* Big one-tap cards (Addendum v1.3 rule 8: report cards ≥ 84 pt), reachable with a thumb. */}
+      <View style={styles.kinds} accessibilityRole="radiogroup" accessibilityLabel="What kind of problem?">
+        {KINDS.map((k) => {
+          const on = kind === k.kind;
+          return (
+            <Pressable
+              key={k.kind}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={`${k.label}: ${k.detail}`}
+              onPress={() => setKind(k.kind)}
+              style={[styles.kindCard, on && styles.kindCardOn]}
+              testID={`report-kind-${k.kind}`}
+            >
+              <Text style={styles.kindIcon}>{k.icon}</Text>
+              <Text style={[styles.kindLabel, on && styles.kindLabelOn]}>{k.label}</Text>
+              <Text style={[styles.kindDetail, on && styles.kindLabelOn]}>{k.detail}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {kind !== 'UNSAFE_INSTRUCTION' ? (
@@ -173,7 +195,23 @@ const styles = StyleSheet.create({
   lockTitle: { color: colors.text, fontSize: 20, fontWeight: '700', textAlign: 'center' },
   h1: { color: colors.text, fontSize: 22, fontWeight: '800' },
   h2: { color: colors.text, fontSize: 18, fontWeight: '700', marginTop: space.md },
-  kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  kinds: { flexDirection: 'row', gap: space.sm },
+  kindCard: {
+    flex: 1,
+    minHeight: config.phone.reportCardMinHeight,
+    borderRadius: 14,
+    padding: space.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  kindCardOn: { backgroundColor: colors.blue, borderColor: colors.blueLight },
+  kindIcon: { fontSize: 22 },
+  kindLabel: { color: colors.text, fontSize: 15, fontWeight: '800' },
+  kindLabelOn: { color: '#fff' },
+  kindDetail: { color: colors.muted, fontSize: config.phone.minFontSize, lineHeight: 15 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   label: { color: colors.text, fontSize: 16, flex: 1 },
   small: { backgroundColor: colors.surface, color: colors.text, fontSize: 18, minHeight: touch.minTarget, width: 72, borderRadius: 10, paddingHorizontal: space.sm },

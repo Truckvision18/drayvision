@@ -65,7 +65,7 @@ import {
   type TruckProfileCreate,
   type TruckProfileUpdate,
 } from '@drayvision/shared';
-import { ApiError, type DrayVisionApi } from '../src/api/client';
+import { ApiError, type DrayVisionApi, type LiveFeed } from '../src/api/client';
 import type { KeyValueStore } from '../src/profiles/ProfileContext';
 import { SHARING, destinationPreview, estimatedToll, lRoute, noWaitData, okStill, portMovePreview, response, terminalDetail, terminalSummary, unverifiedFacility } from './fixtures';
 
@@ -338,6 +338,10 @@ export function fakeApi(initial: TruckProfile[] = []) {
   });
   const contributionPhotoSource = jest.fn((path: string) => ({ uri: `http://api.test${path}`, headers: { 'x-device-id': 'dev-x' } }));
 
+  let liveFeeds: LiveFeed[] = [
+    { feed_id: 'ny511', status: 'OK', last_success_at: new Date().toISOString(), last_attempt_at: new Date().toISOString() },
+    { feed_id: 'nj511', status: 'OK', last_success_at: new Date().toISOString(), last_attempt_at: new Date().toISOString() },
+  ];
   const api: DrayVisionApi & { setDeviceId: jest.Mock; baseUrl: string; styleUrl: string } = {
     ports,
     terminal,
@@ -405,6 +409,8 @@ export function fakeApi(initial: TruckProfile[] = []) {
     }),
     myHazardReports: jest.fn(async () => [...reports]),
     traffic: jest.fn(async () => overlays.traffic),
+    // Addendum v1.3: the LIVE / NOT LIVE pill. Every feed polled just now unless a test says otherwise.
+    liveFeeds: jest.fn(async () => liveFeeds),
     cameras: jest.fn(async () => []),
     cameraCorridor,
     cameraStill,
@@ -447,6 +453,10 @@ export function fakeApi(initial: TruckProfile[] = []) {
   return {
     api,
     route,
+    /** Addendum v1.3: set what /health says about the live feeds. */
+    setLiveFeeds: (f: LiveFeed[]) => {
+      liveFeeds = f;
+    },
     trafficCorridor,
     cameraCorridor,
     cameraStill,

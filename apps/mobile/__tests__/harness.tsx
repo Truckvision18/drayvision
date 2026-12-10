@@ -1,8 +1,11 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { GeolocationPosition } from '@maplibre/maplibre-react-native';
+import type { Metrics } from 'react-native-safe-area-context';
 import App from '../src/App';
 import type { LocationSource } from '../src/location/LocationContext';
+import type { Insets, Size, Snap } from '../src/phone/layout';
 import { fakeApi, memoryStore } from './fakeApi';
 import { profile } from './fixtures';
 
@@ -33,11 +36,13 @@ export function fakeGps(granted = true) {
 
 export const longPress = (lng: number, lat: number) => fireEvent(screen.getByTestId('map-view'), 'longPress', { nativeEvent: { lngLat: [lng, lat], point: [0, 0] } });
 
-export async function boot(opts: { profiles?: ReturnType<typeof profile>[]; granted?: boolean; store?: ReturnType<typeof memoryStore> } = {}) {
+export async function boot(
+  opts: { profiles?: ReturnType<typeof profile>[]; granted?: boolean; store?: ReturnType<typeof memoryStore>; device?: { screen: Size; insets: Insets } } = {},
+) {
   const gps = fakeGps(opts.granted ?? true);
   const server = fakeApi(opts.profiles ?? [profile()]);
   const store = opts.store ?? memoryStore();
-  render(<App locationSource={gps.source} api={server.api} store={store} />);
+  render(<App locationSource={gps.source} api={server.api} store={store} {...(opts.device ? { initialMetrics: metricsFor(opts.device) } : {})} />);
   await waitFor(() => screen.getByTestId('plan-screen'));
   await waitFor(() => expect(server.api.listProfiles).toHaveBeenCalled());
   return { gps, server, store };
@@ -53,3 +58,37 @@ export async function planTo(gps: ReturnType<typeof fakeGps>, lng = 0.01, lat = 
   });
 }
 
+
+/** A device's screen + safe-area insets as App's `initialMetrics`. */
+export const metricsFor = (d: { screen: Size; insets: Insets }): Metrics => ({ frame: { x: 0, y: 0, ...d.screen }, insets: { ...d.insets } });
+
+/** The sheet's current snap, as VoiceOver reads it ("Peek" / "Half" / "Full"). */
+export const sheetSnap = (): Snap => (screen.getByTestId('sheet').props.accessibilityValue.text as string).toLowerCase() as Snap;
+
+/** The sheet's current on-screen height (it is plain layout state, so tests can read it). */
+export const sheetHeight = (): number => StyleSheet.flatten(screen.getByTestId('sheet').props.style).height as number;
+
+/** Drag the sheet's handle from y0 to y1 over `ms` milliseconds (finger down, move, lift). */
+export function dragHandle(y0: number, y1: number, ms = 300) {
+  const h = screen.getByTestId('sheet-handle');
+  fireEvent(h, 'responderGrant', { nativeEvent: { pageY: y0, timestamp: 1000 } });
+  const steps = 6;
+  for (let i = 1; i <= steps; i++) fireEvent(h, 'responderMove', { nativeEvent: { pageY: y0 + ((y1 - y0) * i) / steps, timestamp: 1000 + (ms * i) / steps } });
+  fireEvent(h, 'responderRelease', { nativeEvent: { pageY: y1, timestamp: 1000 + ms } });
+}
+
+/** Tap the sheet's handle (no movement): peek → half → full → peek. */
+export function tapHandle() {
+  const h = screen.getByTestId('sheet-handle');
+  fireEvent(h, 'responderGrant', { nativeEvent: { pageY: 400, timestamp: 1000 } });
+  fireEvent(h, 'responderRelease', { nativeEvent: { pageY: 400, timestamp: 1080 } });
+}
+
+/** Open the sheet to `to` by tapping its handle (at most two taps). */
+export function expandSheet(to: Exclude<Snap, 'peek'> = 'half') {
+  for (let i = 0; i < 3 && sheetSnap() !== to; i++) tapHandle();
+  expect(sheetSnap()).toBe(to);
+}
+
+/** Queries scoped to the sheet's body (the current tab's view), e.g. when the base map and a tab both draw a map. */
+export const inSheet = () => within(screen.getByTestId('sheet-body'));

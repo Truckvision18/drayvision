@@ -286,6 +286,93 @@ as inches typed into a metres field.
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
 
+## Addendum v1.3: the iPhone layout
+
+The phone app (`apps/mobile`) follows the v1.3 iPhone design, built at 393 × 852 pt and laid
+out from the device's own size and safe-area insets, so it fits every iPhone from 375 to 430 pt
+wide without sideways scrolling. Desktop v1.2 is unchanged. All of the geometry is in one pure
+module (`src/phone/layout.ts`), driven by `config.phone`.
+
+From top to bottom, everything floats over a full-screen map:
+
+- **Status row**, under the Dynamic Island / notch: a small **LIVE / NOT LIVE** pill and the
+  **Parked / Driving** toggle.
+- **Search pill** (field, Go, voice), with text at 17 pt so iOS doesn't zoom on focus.
+- **Navy turn banner**: the selected route's first turn. It shows only when there is a route.
+- **Map attribution**, on a fixed line the sheet never covers.
+- **Round map buttons** on the right edge: Bridges (with a red count of low bridges on the
+  selected route), Cams (parked only), Parking and Scales. Each toggles its layer. They form one
+  column on the bigger screens and a 2 × 2 cluster on the 375-wide ones, and show only at peek.
+- **Locate (◎)**, on the left, riding on top of the sheet.
+- **The sheet**, with exactly three heights:
+  - **peek** (178 pt): the fit strip, one arrival line and ▶ GO.
+  - **half** (about 47 % of the screen): adds the stats row and the route options.
+  - **full**: everything, scrolling inside.
+
+  Drag the handle, or tap it to cycle the three heights. Switching tabs opens a peeking sheet to
+  half. Re-tapping the tab you're on collapses it, so it can always be closed one-handed from the
+  bottom. GO stays at the sheet's bottom edge at every height.
+- **Floating pill tab bar**: Map, Before You Go, Reports, Ports, Stops. The active tab is a blue
+  pill.
+
+Where the words come from:
+
+- **Fit strip**: the selected route's safety result and your own truck profile, e.g. "✅ Fits
+  your truck — Lowest bridge 14′0″ · you: 13′6″ · weight & bans checked", or an amber "⚠️ TIGHT"
+  when the safety layer called a clearance tight. Clearances round down and your truck rounds up.
+  It is also the My Truck chip: tap it for your truck profiles. Your truck's height, weight and
+  axles are on screen at all times.
+- **Arrival line**: "10:58 AM · 26 min — Port Newark · 11.4 mi · Tolls $8.50 est.".
+- **Route options**: in plain words ("Best for your truck", "No tolls", "Shorter, but tight
+  bridge"), each with its reason. Picking one updates the strip, the arrival line and the stats
+  together.
+
+During a trip the Map tab becomes turn-by-turn guidance. While the truck isn't confirmed parked,
+or you chose Driving, the app is navigation only: no tabs and no sheet.
+
+**Acceptance** (this environment has no Mac, so no simulator):
+
+```bash
+cd apps/mobile && npx jest --ci __tests__/phone.test.tsx   # layout on SE / 13 mini / 15 / 15 Pro Max sizes, snaps, locate, tabs, locks, VoiceOver
+npx vitest run test/iphone.test.ts                          # launch settings, no text under 12 pt, no sideways scrolling
+```
+
+### v1.3 decisions and open items
+
+- **Not yet run on simulators or phones.** The layout checks use the commonly published
+  safe-area insets for each model, not measured ones. The native launch changes (`Info.plist`,
+  `LaunchScreen.storyboard`, `SceneDelegate.swift`) haven't been compiled. Both are on the
+  Phase 14 checklist.
+- **Web clip**: there is no web build of the driver app, so there is nowhere for the web-clip tags
+  (apple-mobile-web-app-capable, black-translucent, theme color #07182e) to go. The native app
+  does the equivalent instead: full-screen portrait, a light status bar from the first frame,
+  and a navy launch screen and window.
+- **The SAMPLE pill is LIVE / NOT LIVE.** The app never shows sample data, so the pill reports
+  the live feeds from our API's `/health` instead. Any feed that is stale, never polled or
+  switched off, or an API that can't be reached, shows NOT LIVE (rule 10).
+- **Parked / Driving can only add restrictions** (the safety rule wins over v1.1's "Parked
+  unlocks everything"). Driving locks cameras, reports, previews and browsing at once. Parked
+  hands the decision back to the phone's motion check, so it never unlocks a moving truck. While
+  that check hasn't confirmed the truck is stopped, the toggle shows an amber dot. The choice
+  isn't saved between launches.
+- **The handle rises above the bottom half at half and full.** The full height that rule 4 asks
+  for puts it there. At peek it is in the bottom half, and the tab bar collapses the sheet from
+  any height.
+- **Voice search isn't built.** It needs a speech-to-text decision: Apple's on-device recognizer
+  or a vendor. That is a privacy choice about the driver's voice. The button says it's not
+  available yet.
+- **Parking and Scales** filter the facility layer to truck parking and scales. `data/facilities`
+  ships empty, so they show nothing until facilities are added with evidence.
+- **The v1.1 nine-button report grid with today's counts isn't built.** The API takes three
+  hazard report kinds (plus the Phase 11 port reports) and has no counts endpoint. The three
+  kinds are now 84 pt cards.
+- **"Frosted glass" is a translucent navy fill with a hairline edge.** No blur module is
+  installed, and adding one is a new native dependency.
+- **The sheet uses a critically damped spring**, close to the iOS sheet motion but not Apple's
+  exact curve. With Reduce Motion on, snaps are instant.
+- **The Bridges badge** counts every low-clearance structure our data has on the selected route,
+  including ones your truck clears.
+
 ## Phase 13: operations — costs, monitoring, deployment
 
 The app is free to drivers, so uncontrolled metered usage is treated as a bug. Everything below
@@ -861,4 +948,6 @@ gate needs at least the following:_
 - [ ] Phase 10: on real devices, the camera never opens while moving or inside a no-photo zone
 - [ ] Phase 12: advertising agreement approved by counsel → `advertiser-listings` verified; advertiser sign-in built (dashboard answers 501 until then)
 - [ ] Phase 12: organic directory places sourced (`data/services`), `osm` verified and the ODbL derived-database question answered
+- [ ] Addendum v1.3: on iPhone SE, 13 mini, 15 and 15 Pro Max simulators (375 / 393 / 430 pt): drag and tap reach all three sheet heights, locate follows the sheet, a tab switch opens peek to half, VoiceOver reads every icon-only control, the app launches with a light status bar on navy; nothing sits under the island, home indicator or rounded corners
+- [ ] Addendum v1.3: voice search decided (on-device speech or a vendor, with a privacy review), or the button removed
 - [ ] Phase 12: free-model assessment made from real numbers (`GET /metrics/summary`: active drivers, repeat usage, verified advertiser demand) and recorded in `metrics.freeModelAssessment`

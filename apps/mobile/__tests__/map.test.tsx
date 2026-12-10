@@ -1,7 +1,7 @@
 import React from 'react';
-import { AppState, Dimensions, Share } from 'react-native';
+import { AppState, Share } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { layerAnchorId, MAP_LAYER_ORDER, OSM_ATTRIBUTION, type MapLayerId } from '@drayvision/shared';
+import { FacilityKindSchema, layerAnchorId, MAP_LAYER_ORDER, OSM_ATTRIBUTION, type MapLayerId } from '@drayvision/shared';
 import { OfflineManager, TransformRequestManager } from '@maplibre/maplibre-react-native';
 import App from '../src/App';
 import { attributionItems } from '../src/map/MapAttribution';
@@ -9,7 +9,8 @@ import { LAYER_SPECS } from '../src/map/overlays';
 import { buildShareMessage, shareRoute } from '../src/map/share';
 import { fakeApi, memoryStore, tileConfigFixture } from './fakeApi';
 import { lRoute, profile } from './fixtures';
-import { boot, fakeGps, planTo } from './harness';
+import { REFERENCE_DEVICES } from '../src/phone/layout';
+import { boot, expandSheet, fakeGps, planTo } from './harness';
 
 const ATTR_MAPTILER = '© MapTiler';
 const ATTR_OSM = '© OpenStreetMap contributors';
@@ -99,13 +100,11 @@ describe('layers: z-order and toggles', () => {
     }
   });
 
-  it.each([
-    ['small phone 320×568', { width: 320, height: 568 }],
-    ['large phone 430×932', { width: 430, height: 932 }],
-  ])('renders at %s with every layer toggle working', async (_n, size) => {
-    jest.spyOn(Dimensions, 'get').mockReturnValue({ ...size, scale: 2, fontScale: 1 });
-    const { gps } = await boot();
+  it.each(Object.entries(REFERENCE_DEVICES))('renders on %s with every layer toggle working', async (_n, device) => {
+    const { gps } = await boot({ device });
     await gps.park(); // cameras are parked-only
+    // The full layer list lives in the Map tab's sheet (the round map buttons cover four of them).
+    expandSheet('full');
     fireEvent.press(screen.getByTestId('layers-button'));
     expect(screen.getByTestId('layers-panel')).toBeTruthy();
     // (Sponsored pins also need a driver context — see __tests__/sponsored.test.tsx.)
@@ -113,7 +112,6 @@ describe('layers: z-order and toggles', () => {
       ['hazards', 'dv-hazards'],
       ['traffic', 'dv-traffic'],
       ['cameras', 'dv-cameras'],
-      ['facilities', 'dv-entrances'],
     ];
     for (const [toggle, layer] of cases) {
       const before = visibility(layer);
@@ -122,11 +120,29 @@ describe('layers: z-order and toggles', () => {
       fireEvent(screen.getByTestId(`toggle-${toggle}`), 'valueChange', before === 'visible');
       expect(visibility(layer)).toBe(before);
     }
-    (Dimensions.get as jest.Mock).mockRestore();
+    // Facilities: the general toggle and the Parking / Scales kinds (v1.3 map buttons) share one
+    // set of layers, filtered by facility kind; with all three off, the layers are hidden.
+    const set = (t: string, on: boolean) => fireEvent(screen.getByTestId(`toggle-${t}`), 'valueChange', on);
+    const kindsShown = (): string[] => (screen.getByTestId('layer-dv-entrances').props.filter as [string, unknown, [string, string[]]])[2][1];
+    set('facilities', true);
+    set('parking', true);
+    set('scales', true);
+    expect(visibility('dv-entrances')).toBe('visible');
+    expect(kindsShown()).toEqual([...FacilityKindSchema.options]);
+    set('facilities', false);
+    expect(kindsShown()).toEqual(['TRUCK_PARKING', 'SCALE']);
+    set('parking', false);
+    expect(kindsShown()).toEqual(['SCALE']);
+    set('scales', false);
+    expect(visibility('dv-entrances')).toBe('none');
+    set('facilities', true);
+    expect(visibility('dv-entrances')).toBe('visible');
+    expect(kindsShown()).not.toContain('TRUCK_PARKING');
   });
 
   it('cameras and sponsored places only ever show while parked (shared gate), and are not even fetched until then', async () => {
     const { gps, server } = await boot();
+    expandSheet('full');
     fireEvent.press(screen.getByTestId('layers-button'));
     fireEvent(screen.getByTestId('toggle-cameras'), 'valueChange', true);
     expect(screen.getByTestId('layer-blocked-cameras').props.children).toBe('Parked only');
