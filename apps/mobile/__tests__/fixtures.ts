@@ -45,6 +45,8 @@ export function profile(over: Partial<TruckProfile> = {}): TruckProfile {
 export function lRoute(id = 'r1', status: SafetyStatus = 'PASS', truck: Pick<TruckProfile, 'id' | 'version'> = { id: 'truck-1', version: 1 }): Route {
   return RouteSchema.parse({
     route_id: id,
+    // Phase 14: the server cleared this route for turn-by-turn (see planningOnly() for one it didn't).
+    guidance: { mode: 'TURN_BY_TURN' },
     origin: { lng: 0, lat: 0 },
     destination: { lng: 0.01, lat: 0.01 },
     destination_facility_id: null,
@@ -397,4 +399,18 @@ export const unverifiedFacility = previewFacility({
   notes: [],
   verification_state: 'UNVERIFIED',
   requires_twic: false,
+});
+
+/** Phase 14: the same route as the server sends it outside verified coverage (closed beta). */
+export const planningOnly = (r: Route, reason: 'OUTSIDE_COVERAGE' | 'SAFETY_PULLBACK' = 'OUTSIDE_COVERAGE'): Route => ({
+  ...r,
+  guidance: {
+    mode: 'PLANNING_ONLY',
+    reason,
+    message:
+      reason === 'OUTSIDE_COVERAGE'
+        ? 'Turn-by-turn isn’t available on this route during the closed beta: it leaves the corridors we’ve verified. Use it to plan and preview, and follow the road signs.'
+        : 'Turn-by-turn is paused on part of this route while a safety report is checked. Use it to plan and preview, and follow the road signs.',
+    ref: reason === 'SAFETY_PULLBACK' ? 'pb-1' : null,
+  },
 });

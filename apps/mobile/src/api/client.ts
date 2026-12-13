@@ -114,7 +114,8 @@ export class ApiError extends Error {
 export interface RoutingApi {
   route(req: RouteRequest): Promise<RouteResponse>;
   /** Live traffic along a route ahead of `fromAlongM` (our API's cached feeds — never a 511 source). */
-  trafficCorridor(geometry: Route['geometry'], fromAlongM: number): Promise<TrafficCorridorResponse>;
+  /** `hazmatCarrying`: the trip's truck (Phase 14: lets a HAZMAT pull-back reach a trip in progress). */
+  trafficCorridor(geometry: Route['geometry'], fromAlongM: number, hazmatCarrying?: boolean): Promise<TrafficCorridorResponse>;
 }
 
 /** Profile calls — server is the source of truth; the device caches. */
@@ -361,8 +362,8 @@ export class ApiClient implements DrayVisionApi {
     return (await this.request(TrafficResponseSchema, `/traffic?${this.bbox(b)}`)).items;
   }
 
-  trafficCorridor(geometry: Route['geometry'], fromAlongM: number): Promise<TrafficCorridorResponse> {
-    return this.request(TrafficCorridorResponseSchema, '/traffic/corridor', { method: 'POST', body: JSON.stringify({ geometry, from_along_m: fromAlongM }) });
+  trafficCorridor(geometry: Route['geometry'], fromAlongM: number, hazmatCarrying?: boolean): Promise<TrafficCorridorResponse> {
+    return this.request(TrafficCorridorResponseSchema, '/traffic/corridor', { method: 'POST', body: JSON.stringify({ geometry, from_along_m: fromAlongM, hazmat_carrying: hazmatCarrying }) });
   }
 
   async cameras(b: BBox): Promise<Camera[]> {

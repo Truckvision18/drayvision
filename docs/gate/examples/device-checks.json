@@ -1,0 +1,27 @@
+{
+  "_example": "EXAMPLE ONLY — shows the format. Never copy values from here: evidence is written by the person who did the work, about the work they did. Delete this key in a real file (the gate rejects any file that has it).",
+  "checks": [
+    {
+      "platform": "ios",
+      "device_model": "<model>",
+      "os_version": "<iOS version>",
+      "app_build": "<git sha of the build>",
+      "tested_by": "<name>",
+      "tested_at": "2027-01-12",
+      "real_device_in_vehicle": true,
+      "steps": {
+        "moving-navigation-only": "PASS",
+        "moving-cameras-locked": "PASS",
+        "moving-previews-locked": "PASS",
+        "moving-uploads-locked": "PASS",
+        "moving-sponsored-locked": "PASS",
+        "moving-directory-locked": "PASS",
+        "moving-profile-edit-locked": "PASS",
+        "driver-says-driving-locks": "PASS",
+        "gps-lost-stays-locked": "PASS",
+        "parked-unlocks": "PASS"
+      },
+      "notes": ""
+    }
+  ]
+}

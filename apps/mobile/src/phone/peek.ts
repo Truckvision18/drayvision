@@ -89,9 +89,11 @@ export function peekModel(i: PeekInput): PeekModel {
     case 'planning':
       return line('Finding a truck-safe route…', { kind: 'none', reason: 'still checking routes' });
     case 'previewing':
-      return route && route.safety_result.status !== 'REJECT'
-        ? line(arrivalLine(route, dest, i.consent, i.now), { kind: 'start' })
-        : line('No route to start', { kind: 'none', reason: 'no verified route' });
+      if (!route || route.safety_result.status === 'REJECT') return line('No route to start', { kind: 'none', reason: 'no verified route' });
+      // Phase 14: planned and checked, but not cleared for turn-by-turn — GO says so.
+      return route.guidance.mode === 'PLANNING_ONLY'
+        ? line(arrivalLine(route, dest, i.consent, i.now), { kind: 'none', label: 'Plan only', reason: `planning only. ${route.guidance.message}` })
+        : line(arrivalLine(route, dest, i.consent, i.now), { kind: 'start' });
     case 'no-safe-route':
       return line('Every route we found is blocked for your truck — see why above', { kind: 'retry' });
     case 'error':

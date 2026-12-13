@@ -11,7 +11,7 @@ export type GoAction =
   | { kind: 'retry'; onPress: () => void }
   | { kind: 'profile'; label: string; onPress: () => void }
   | { kind: 'resume'; onPress: () => void }
-  | { kind: 'none'; reason: string };
+  | { kind: 'none'; reason: string; label?: string };
 
 const GO: Record<GoAction['kind'], { label: string; a11y: string; testID: string }> = {
   start: { label: '▶ GO', a11y: 'Go: start navigation on the selected route', testID: 'start-nav' },
@@ -60,7 +60,7 @@ export function PeekBar({
   testID?: string;
 }) {
   const g = GO[go.kind];
-  const label = go.kind === 'profile' ? go.label : g.label;
+  const label = go.kind === 'profile' ? go.label : go.kind === 'none' && go.label ? go.label : g.label;
   const enabled = go.kind !== 'none';
   return (
     <View style={styles.bar} testID={testID}>

@@ -17,7 +17,8 @@
     "test": "npm run test:node && npm run test:mobile",
     "test:node": "vitest run",
     "test:mobile": "npm --prefix apps/mobile test -- --ci",
-    "smoke": "node scripts/smoke.mjs",
+    "smoke": "tsx scripts/smoke.ts",
+    "gate": "tsx scripts/gate.ts",
     "rights:doc": "npm -w @drayvision/api run rights:doc",
     "dev:api": "npm -w @drayvision/api run dev"
   },

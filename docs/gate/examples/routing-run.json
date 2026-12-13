@@ -1,0 +1,18 @@
+{
+  "_example": "EXAMPLE ONLY — shows the format. Never copy values from here: evidence is written by the person who did the work, about the work they did. Delete this key in a real file (the gate rejects any file that has it).",
+  "ran_at": "2027-01-15T14:00:00Z",
+  "ran_by": "<name, role>",
+  "command": "make routing-nynj EXTRACT=services/routing/extracts/<region>-<YYYY-MM-DD>.osm.pbf",
+  "corpus_version": "<data/test-routes/corpus.json corpus_version>",
+  "restrictions_version": "<served restriction dataset version>",
+  "routing_graph": "<OSM extract date of the graph>",
+  "routing_engine": "<engine + version>",
+  "od_cases": [
+    {
+      "case_id": "od-grand-ave-under-nj4",
+      "profile": "tall-40ft-container-rig",
+      "passed": true
+    }
+  ],
+  "log_ref": "docs/gate/logs/routing-run-2027-01-15.txt"
+}

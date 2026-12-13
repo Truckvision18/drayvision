@@ -66,6 +66,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
       readiness,
       feeds: feeds.map((f) => ({ feed_id: f.feed_id, status: f.status, last_success_at: f.last_success_at, last_attempt_at: f.last_attempt_at })),
       camera_sources: cameraSources,
+      rollout: ctx.rollout.status(ctx.sponsored.enabled()),
       provider_errors,
       time: ctx.now().toISOString(),
     };

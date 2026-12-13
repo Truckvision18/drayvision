@@ -2,6 +2,8 @@ import type { AppConfig, DeepPartial } from './types.js';
 
 /** Unit tests: no live keys, no network, no Docker. Every provider is mocked. */
 export const test: DeepPartial<AppConfig> = {
+  // Phase 14: the existing suites run with every feature on; the rollout suites switch it back.
+  rollout: { stage: 'NATIONAL', requireCoverage: false, requireCameraAudit: false },
   providers: {
     routing: 'mock',
     tolls: 'mock',

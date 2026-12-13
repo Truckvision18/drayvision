@@ -48,6 +48,12 @@ export function RouteCard({ route, selected, onPress, option }: { route: Route; 
           {statusLabel[v.status]}
         </Text>
       </View>
+      {/* Phase 14: planned and checked, but not cleared for turn-by-turn guidance. */}
+      {route.guidance.mode === 'PLANNING_ONLY' ? (
+        <Text style={styles.planningOnly} testID="route-planning-only">
+          Planning only — no turn-by-turn
+        </Text>
+      ) : null}
       {/* PASS_WITH_WARNINGS: the known, non-critical issues are listed for the driver. */}
       {v.warnings.slice(0, 3).map((w) => (
         <Text key={w.hazard_id} style={styles.sub} testID="route-warning">
@@ -78,6 +84,7 @@ const styles = StyleSheet.create({
   optionReason: { color: colors.muted, fontSize: 13, marginTop: 2 },
   optionNumbers: { color: colors.text, fontSize: 15, fontWeight: '700' },
   badge: { fontSize: 14, fontWeight: '700' },
+  planningOnly: { color: colors.warn, fontSize: 14, fontWeight: '700', marginTop: 2 },
   sub: { color: colors.muted, marginTop: space.xs, fontSize: 15 },
   severe: { color: colors.danger, fontWeight: '700' },
 });

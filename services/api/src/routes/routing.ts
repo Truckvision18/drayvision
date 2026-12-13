@@ -215,6 +215,8 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
         toll,
         traffic_on_route: await ctx.traffic.corridor(c.engine.geometry, 0, live.items),
         safety_result: c.safety,
+        // Phase 14: decided per request from the current rollout files — never cached with the route.
+        guidance: ctx.rollout.guidanceFor(c.engine.geometry, profile),
         data_versions: {
           routing_graph: c.engine.graph_version,
           routing_region: data.routingRegion,
@@ -236,6 +238,8 @@ export function registerRoutingRoutes(app: FastifyInstance, ctx: AppContext): vo
         validation_ids: all.map((r) => r.safety_result.validation_id),
         statuses: all.map((r) => r.safety_result.status),
         outcome: response.outcome,
+        guidance: response.routes.map((r) => (r.guidance.mode === 'TURN_BY_TURN' ? 'TURN_BY_TURN' : `PLANNING_ONLY:${r.guidance.reason}`)),
+        rollout_stage: ctx.rollout.stage,
         restrictions_version: data.restrictions.current.version,
         reason: body.reason,
       },

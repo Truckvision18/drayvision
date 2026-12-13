@@ -18,6 +18,7 @@ import type { MetricsService } from './metrics/service.js';
 import type { Readiness } from './ops/readiness.js';
 import type { Alerter } from './ops/alerts.js';
 import type { OpsStore } from './ops/store.js';
+import type { RolloutService } from './rollout/service.js';
 
 /** Everything a route handler needs. Built once at boot; fully injectable for tests. */
 export interface AppContext {
@@ -49,6 +50,8 @@ export interface AppContext {
   sponsored: SponsoredService;
   /** Product metrics: active drivers, repeat use, route sessions, sponsored events (Phase 12). */
   metrics: MetricsService;
+  /** Phase 14: rollout stage, covered corridors / regions, safety pull-backs, camera audits. */
+  rollout: RolloutService;
   /**
    * Phase 13: the startup sequence (config → keys → DB → routing + data version → rights →
    * safety), re-checked on an interval. Not ready ⇒ no route is served.

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { distanceToLine, profileCompleteness, type LngLat, type Route, type TrafficOnRoute, type TruckProfile } from '@drayvision/shared';
+import { allowsTurnByTurn, distanceToLine, profileCompleteness, type LngLat, type Route, type TrafficOnRoute, type TruckProfile } from '@drayvision/shared';
 import { api as defaultApi, type RoutingApi } from '../api/client';
 import { config } from '../config';
 import { useLocation } from '../location/LocationContext';
@@ -7,7 +7,7 @@ import { syncPrefetch } from '../map/prefetch';
 import { useTileConfig } from '../map/TileConfigContext';
 import { useProfiles, type ProfilesValue } from '../profiles/ProfileContext';
 import { useTollConsent } from '../tolls/TollConsentContext';
-import { activeRoute, initialNav, navReducer, NO_DETOUR_MESSAGE, type NavEvent, type NavState, type Refusal } from './navState';
+import { activeRoute, GUIDANCE_ENDED_SPOKEN, GUIDANCE_WITHDRAWN_SPOKEN, initialNav, navReducer, NO_DETOUR_MESSAGE, type NavEvent, type NavState, type Refusal } from './navState';
 import { createPlatformSpeaker } from './platformSpeaker';
 import { indexRoute, initialTracker, trackFix, type RouteIndex, type TrackerState } from './progress';
 import { VoiceQueue, type Speaker } from './voice';
@@ -177,6 +177,11 @@ export function NavProvider({ children, api = defaultApi, speaker }: { children:
     }
     if (state.phase === 'rerouting') voice.say('Off route. Finding a truck-safe way back.', `reroute:${Date.now()}`, 'reroute');
     if (state.phase === 'navigating' && was === 'rerouting') voice.say('New route found.', `${state.route.route_id}:rerouted`, 'reroute');
+    // Phase 14: the reroute is safe but not cleared for turn-by-turn — say so; never stop silently.
+    if (state.phase === 'previewing' && was === 'rerouting') voice.say(GUIDANCE_ENDED_SPOKEN, `planning-only:${Date.now()}`, 'reroute');
+    // Phase 14: a pull-back reached the trip under way (GUIDANCE_WITHDRAWN is the only way from
+    // navigating back to previewing).
+    if (state.phase === 'previewing' && was === 'navigating') voice.say(GUIDANCE_WITHDRAWN_SPOKEN, `withdrawn:${Date.now()}`, 'reroute');
     if (state.phase === 'arrived') voice.say('You have arrived.', `${state.route.route_id}:arrived`, 'arrival');
     if (state.phase === 'no-safe-route' && state.during === 'reroute') {
       voice.say('No verified safe route from here. Stay on roads you know are truck-safe.', `no-safe-route:${Date.now()}`, 'reroute');
@@ -215,6 +220,8 @@ export function NavProvider({ children, api = defaultApi, speaker }: { children:
   // ---- live traffic ahead (Phase 7) ---------------------------------------------------------
   // While navigating, ask OUR API (never a 511 feed) what lies ahead on this route, every
   // config.traffic.navPollSeconds. Only severe items reach the driver (banner + voice).
+  // Phase 14: each answer also carries the server's guidance decision for the route ahead, so a
+  // safety pull-back reaches this trip at the next poll (the first poll runs as guidance starts).
   const [trafficAhead, setTrafficAhead] = useState<TrafficOnRoute[]>([]);
   const alongRef = useRef(0);
   alongRef.current = state.phase === 'navigating' ? (state.progress?.alongM ?? 0) : 0;
@@ -227,8 +234,12 @@ export function NavProvider({ children, api = defaultApi, speaker }: { children:
     const geometry = state.route.geometry;
     let live = true;
     const poll = () =>
-      apiRef.current.trafficCorridor(geometry, alongRef.current).then(
-        (r) => live && setTrafficAhead(r.on_route),
+      apiRef.current.trafficCorridor(geometry, alongRef.current, profilesRef.current.active?.hazmat.carrying ?? undefined).then(
+        (r) => {
+          if (!live) return;
+          setTrafficAhead(r.on_route);
+          if (r.guidance && !allowsTurnByTurn(r.guidance)) dispatch({ type: 'GUIDANCE_WITHDRAWN', guidance: r.guidance });
+        },
         () => undefined, // keep the last answer; a failed poll never invents traffic
       );
     void poll();

@@ -3,7 +3,7 @@ import type { CompleteTruckProfile, EngineRoute, Facility, Hazard, HazardInput, 
 import { vi } from 'vitest';
 import { HazardSchema } from '@drayvision/shared';
 import type { FastifyInstance } from 'fastify';
-import { loadConfig, type AppConfig, type DeepPartial } from '../config/index.js';
+import { deepMerge, loadConfig, type AppConfig, type DeepPartial } from '../config/index.js';
 import { buildApp } from '../src/app.js';
 import { MemoryCache } from '../src/cache/cache.js';
 import { Meter } from '../src/cache/meter.js';
@@ -38,6 +38,8 @@ import { DEV_METRICS_PSEUDONYM_KEY, MetricsService } from '../src/metrics/servic
 import { MemoryMetricsStore } from '../src/metrics/store.js';
 import { Alerter, budgetAlert, MemoryAlertStore } from '../src/ops/alerts.js';
 import type { OpsLogger } from '../src/ops/log.js';
+import { rolloutAlert, rolloutRefs } from '../src/rollout/refs.js';
+import { RolloutService, type RolloutFiles } from '../src/rollout/service.js';
 import { contextChecks, Readiness } from '../src/ops/readiness.js';
 import { MemoryOpsStore } from '../src/ops/store.js';
 
@@ -177,9 +179,15 @@ export function testContext(
     log?: OpsLogger;
     /** Phase 13: the meter's clock (default: real time). */
     meterNow?: () => Date;
+    /** Phase 14: the rollout files (default: the repo's data/rollout, read like the API does). */
+    rollout?: () => RolloutFiles;
   } = {},
 ): AppContext {
-  const config = loadConfig('test', opts.config ?? {}, {});
+  // A test that simulates pilot / prod gets the rollout rules a real one runs under (Phase 14):
+  // closed beta, coverage and camera audits required. Its own overrides still win.
+  const simulated = (opts.config as { environment?: string } | undefined)?.environment;
+  const liveRollout: DeepPartial<AppConfig> = { rollout: { stage: 'CLOSED_BETA', requireCoverage: true, requireCameraAudit: true } };
+  const config = loadConfig('test', simulated === 'pilot' || simulated === 'prod' ? deepMerge(liveRollout, opts.config) : (opts.config ?? {}), {});
   const facilities = opts.facilities ?? [facility, noEntranceFacility];
   let tick = 0;
   const cache = new MemoryCache(config.cache.memoryMaxEntries);
@@ -196,6 +204,14 @@ export function testContext(
   });
   const repo = new MemoryRepository(facilities);
   const sponsoredStore = new MemorySponsoredStore();
+  const datasets = opts.datasets ?? new RestrictionDatasets(datasetOf(opts.restrictions ?? [], TEST_RESTRICTIONS_VERSION, config.safety));
+  const rollout = new RolloutService({
+    config,
+    refs: rolloutRefs(config, { restrictions: datasets }),
+    now: () => ctx.now(),
+    onProblem: (p) => void alerts.raise(rolloutAlert(p)),
+    ...(opts.rollout ? { read: opts.rollout } : {}),
+  });
   const ctx: AppContext = {
     config,
     providers: { ...mockProviders, ...opts.providers },
@@ -204,7 +220,7 @@ export function testContext(
     repo,
     profiles: new MemoryProfileRepository(),
     data: {
-      restrictions: opts.datasets ?? new RestrictionDatasets(datasetOf(opts.restrictions ?? [], TEST_RESTRICTIONS_VERSION, config.safety)),
+      restrictions: datasets,
       facilities,
       facilitiesVersion: 'test-facilities-1',
       routingGraphVersion: 'not-built',
@@ -226,6 +242,7 @@ export function testContext(
       traffic: { current: () => ctx.traffic.current() },
       fetchImage: opts.fetchImage ?? noNetworkImages,
       now: () => ctx.now(),
+      rollout,
     }),
     contributions: new ContributionService({
       config,
@@ -257,6 +274,7 @@ export function testContext(
       now: () => ctx.now(),
     }),
     metrics: new MetricsService({ config, store: new MemoryMetricsStore(), events: sponsoredStore, cache, pseudonymKey: DEV_METRICS_PSEUDONYM_KEY, now: () => ctx.now() }),
+    rollout,
     readiness: Readiness.alreadyReady(new Date(Date.UTC(2026, 10, 6, 12, 0, 0))),
     alerts,
     ops: new MemoryOpsStore(),

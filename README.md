@@ -9,7 +9,7 @@ services/routing/     Self-hosted Valhalla config + reproducible OSM tile build
 packages/shared/      Shared domain types (TruckProfile, Route, Hazard, Facility, Camera, TollEstimate)
 data/                 Verified restriction datasets, golden-route corpus, facility seeds
 infra/                docker-compose: dev (api + db + cache [+ routing]), pilot + prod stacks; env examples
-docs/                 RIGHTS.md (generated) and COSTS.md (verified figures only)
+docs/                 RIGHTS.md (generated), COSTS.md (verified figures only), SAFETY.md, GO_LIVE.md + gate/ (Phase 14)
 ```
 
 ## Ground rules
@@ -104,7 +104,10 @@ The app opens to an empty map on the **Plan** screen. The map style comes from
 rights_registry, camera_registry}`. It also returns `dependencies.{db, cache, routing}`, the
 startup sequence step by step (`readiness`), each traffic feed's last successful poll
 (`feeds`), each camera source's last good fetch (`camera_sources`) and today's upstream error
-rate per metered provider (`provider_errors`).
+rate per metered provider (`provider_errors`). Phase 14 adds `rollout`: the stage, whether
+coverage is required, whether the rollout data is valid, the coverage / pull-back / camera-audit
+versions, counts of corridors, regions and audited cameras, active pull-backs, and whether
+advertiser inventory is open.
 
 - `routing_graph` is the OSM extract date recorded by `build-tiles.sh`, or `not-built`;
   `routing_engine` is the Valhalla version it was built for.
@@ -121,7 +124,9 @@ Per account (see [Truck profiles](#truck-profiles)): `/profiles…`, `POST /rout
 `POST /tolls`, `GET /tolls/:id`, `POST /safety/validate`, `POST /hazard-reports` (parked only),
 `GET /hazard-reports/mine`.
 
-Traffic (Phase 7): `GET /traffic?bbox=`, `POST /traffic/corridor`.
+Traffic (Phase 7): `GET /traffic?bbox=`, `POST /traffic/corridor`. Phase 14: the corridor
+response also carries `guidance` for the route ahead, so a pull-back reaches a trip already under
+way.
 
 Cameras (Phase 8): `GET /cameras?bbox=`, `POST /cameras/corridor`, `GET /cameras/:id/still`.
 
@@ -177,6 +182,8 @@ verified — navigating to address"). With neither, it is refused (`FACILITY_NO_
   `blocking_hazards` lists why, with sources.
 - Each route records `data_versions`: graph, restrictions, rights registry, and the exact
   `truck_profile_id` and `truck_profile_version` it was computed for.
+- Each route carries `guidance` (Phase 14), decided for this request: `TURN_BY_TURN`, or
+  `PLANNING_ONLY` with `reason`, `message` and `ref`. See [Phase 14](#phase-14-validation-pilot--go-live-gate).
 
 Errors: **422** `PROFILE_INCOMPLETE` (with `missing_fields`), `NO_ROUTE` or
 `FACILITY_NO_TRUCK_ENTRANCE`, and **502** when the routing engine is unreachable.
@@ -285,6 +292,100 @@ as inches typed into a metres field.
 **Database:** existing local databases need migration 002 (`make migrate`). New ones get it
 automatically. `make test-pg` runs the profile-store behaviour suite against Postgres,
 including concurrent edits from two devices.
+
+## Phase 14: validation, pilot & go-live gate
+
+DrayVision does not launch turn-by-turn because the code is finished. It launches when every item
+on the go-live checklist is true. **`npm run gate`** is the check. It decides from what the
+repository can check itself plus evidence that a person writes in `docs/gate/` after doing the
+work. **`docs/GO_LIVE.md`** has the procedure, evidence formats, stages and pull-back rule.
+
+```bash
+npm run gate
+```
+
+```bash
+npm run gate -- --json
+```
+
+The first prints PASS / FAIL / NEEDS EVIDENCE for each item and exits 0 only when every item
+passes. The second prints the report as JSON; the report from a passing run is the evidence for
+the PILOT approval.
+
+Today the gate says **NOT READY: 1 of 12 pass (2 fail, 9 need evidence)**. Nothing is filled in to
+make it pass.
+
+- **Turn-by-turn only where it's verified.** Every route carries `guidance`, decided per request:
+  - `TURN_BY_TURN`; or
+  - `PLANNING_ONLY` with a reason and the message the driver sees.
+
+  The decision comes from the stage and from `data/rollout/coverage.json` (covered corridors in
+  the closed beta, launched regions from the pilot on). The app plans, previews and explains a
+  planning-only route but never guides it: Go reads "Plan only" and Know Before You Go's Start is
+  disabled. A route with no decision is planning-only. A missing decision never means go.
+- **Safety pull-backs** (`data/rollout/pullbacks.json`) win over coverage. Scopes: all, a coverage
+  entry, a corridor, an area, or hazmat.
+  - They take effect within 30 s, with no restart.
+  - They reach trips already under way at the next navigation poll, with a spoken notice.
+  - A pull-back is lifted only with the explanation, the fix and the re-passed gate items.
+- **Fail closed.** Invalid rollout data at boot stops the API from starting. Invalid data while
+  running makes every route planning-only and raises a `ROLLOUT_DATA_INVALID` alert.
+- **Cameras.** Only audited `AUTHORIZED_EMBED` cameras are embedded (`data/rollout/camera-audit.json`,
+  matching the camera's current rights evidence). Every other camera is link-only, or not shown if
+  it has no official page.
+- **Advertiser inventory** is refused below the FEATURE_EXPANSION stage.
+- **Stages** live in `rollout.stage`. Pilot and prod start in the CLOSED_BETA stage. Every later
+  stage needs its approval recorded, and pilot / prod refuse to start without it. `/health` reports
+  the rollout state.
+
+### Phase 14 decisions and open items
+
+- **The gate can't pass from this repository alone.** The remaining items are real-world work: the
+  live-router corpus run, a commercial provider comparison, an independent route review, the toll
+  spot-check, the camera audit, 30 verified facilities, the verified terminal directory, real-device
+  drives, 30 days of cost actuals, and the published privacy policy. No evidence was made up.
+  `data/facilities` and the terminal directory are still empty (Phases 9 and 11), so items 6 and
+  7 fail.
+- **Closed beta = planning-only everywhere** until corridors are listed in `coverage.json`. Each
+  corridor needs its golden cases and its route review.
+- **Port intelligence is on from the closed beta.** The stage list says "port intelligence on" at
+  the pilot launch, but checklist item 7 needs the port pilot live in the limited beta. Port
+  intelligence never decides a route, so turning it on earlier carries no safety risk.
+- **Cameras are audited-only in every stage, closed beta included.** The spec names audited feeds
+  at the pilot launch. The header's rights rule wins, so the stricter rule applies everywhere.
+- **No invite list in the API.** Closed-beta access is controlled by app distribution (TestFlight /
+  Play closed testing). Turn-by-turn is limited by coverage either way.
+- **"Driver-contributed directory promoted"** (stage 3) is not built. There is no promotion surface
+  yet. Contributions are accepted and moderated in every stage.
+- **Hazmat is the only feature-level pull-back scope.** A miss in any other feature is pulled back
+  by where it happened (corridor, area, region) or as a whole (`ALL`).
+- **A trip under way learns of a pull-back at its next navigation poll** (≤ 60 s). A phone that's
+  offline learns of it only when it reconnects. Its route was safety-validated when it was planned.
+- **The device check has a step for every parked-only surface** (cameras, previews, uploads,
+  sponsored, directory, profile edit). The spec names four, and a test keeps the steps in step with
+  the app.
+- **The iOS location purpose string now lists every use:** routes, guidance, the driving lock,
+  shared reports and photos, and opt-in gate-wait sharing.
+- **`/health`'s `rollout` block is optional in the schema**, so the app still parses an older
+  server's answer.
+- **Fixed:** `npm run smoke` pointed at a file that never existed (`scripts/smoke.mjs`). It now
+  runs `tsx scripts/smoke.ts`.
+
+### Phase 14 acceptance
+
+```bash
+npx vitest run services/api/test/rollout.test.ts services/api/test/gate.test.ts
+```
+
+```bash
+cd apps/mobile && npx jest --ci __tests__/rollout.test.tsx
+```
+
+```bash
+npm run gate
+```
+
+The last one exits 1 (NOT READY) until the evidence exists.
 
 ## Addendum v1.3: the iPhone layout
 
@@ -923,8 +1024,22 @@ The driver sees the right entrance, and what it looks like, before starting the 
 
 ## Phase 14 gate checklist
 
-_Placeholder: the full Phase 14 gate checklist gets copied in here at Phase 14. Until then, the
-gate needs at least the following:_
+`npm run gate` checks every item below (`docs/GO_LIVE.md`). The boxes here are for reading; the
+gate's report is the record.
+
+- [ ] 1. Low-cost stack prototype proven: every origin–destination golden case on the real NY/NJ router, plus a written head-to-head comparison with a commercial routing provider on the same corpus
+- [ ] 2. Golden corpus 100 %, including every must-reject case; every known gap of the served restriction dataset accounted for
+- [ ] 3. Independent route-safety review: ≥ 50 pilot-region routes across profiles, zero critical misses
+- [ ] 4. Toll spot-check: ≥ 20 pilot routes against posted / charged tolls, error rate documented
+- [ ] 5. Camera rights registry audited: every embed AUTHORIZED_EMBED with evidence on file, the rest link-only
+- [ ] 6. Destination Preview spot-check: ≥ 30 facilities' verified entrances confirmed, Know Before You Go correct at phone width
+- [ ] 7. Port pilot live in limited beta: terminal directory verified, wait estimates with confidence labels, GPS-aggregation privacy review documented
+- [ ] 8. Parked-only gate verified on real iOS and Android devices
+- [ ] 9. Cost actuals from a ≥ 30-day closed beta inside the pilot budget; sustainability assessed from them plus real advertiser demand
+- [ ] 10. Advertiser inventory only after the navigation + port pilot is stable
+- [ ] 11. App-store compliance: location-permission justifications, privacy policy (GPS aggregation + contributed photos), distracted-driving posture
+
+### Open work from earlier phases that the gate depends on
 
 - [ ] Golden-route corpus (`data/test-routes`) 100 % passing, including its engine (od) cases against the live NY/NJ router
 - [ ] Restriction points conflated with road geometry (no direction-agnostic over-rejection on main truck routes)

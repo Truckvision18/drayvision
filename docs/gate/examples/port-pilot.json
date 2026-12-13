@@ -1,0 +1,15 @@
+{
+  "_example": "EXAMPLE ONLY — shows the format. Never copy values from here: evidence is written by the person who did the work, about the work they did. Delete this key in a real file (the gate rejects any file that has it).",
+  "beta_started_at": "2027-01-05",
+  "invited_drivers": 1,
+  "directory_version": "<data/ports/terminals.json version>",
+  "directory_verified_by": "<name>",
+  "directory_verified_at": "2027-01-04",
+  "wait_estimates_with_confidence": true,
+  "wait_estimate_check_ref": "docs/gate/port-pilot.md#wait-labels",
+  "privacy_review": {
+    "reviewed_by": "<name>",
+    "reviewed_at": "2027-01-03",
+    "doc_ref": "docs/gate/gps-privacy-review.md"
+  }
+}

@@ -1,4 +1,4 @@
-import { distanceToLine, type BlockingHazard, type LngLat, type Route, type TrafficItem } from '@drayvision/shared';
+import { allowsTurnByTurn, distanceToLine, type BlockingHazard, type Guidance, type LngLat, type Route, type TrafficItem } from '@drayvision/shared';
 import type { Progress } from './progress';
 
 /**
@@ -47,6 +47,8 @@ export type NavEvent =
   /** The active truck profile changed (edit or switch): routes for the old truck are void. */
   | { type: 'PROFILE_CHANGED' }
   | { type: 'REROUTED'; routes: Route[]; refusal?: Refusal }
+  /** Phase 14: the server's decision for the route ahead, from the navigation poll. */
+  | { type: 'GUIDANCE_WITHDRAWN'; guidance: Guidance }
   | { type: 'ARRIVED' }
   | { type: 'OFFER_SEARCH'; avoiding: TrafficItem }
   /** `clearanceM`: how far the detour must stay from the avoided item (config.traffic.detourClearanceM). */
@@ -63,6 +65,18 @@ export const initialNav: NavState = { phase: 'idle', destination: null };
 const navigable = (routes: Route[]): Route[] => routes.filter((r) => r.safety_result.status !== 'REJECT');
 
 export const NO_DETOUR_MESSAGE = 'No verified safe way around it was found. Stay on your route and use caution.';
+
+/** Phase 14: the way around isn't cleared for turn-by-turn (it leaves verified coverage, or is pulled back). */
+export const DETOUR_PLANNING_ONLY_MESSAGE = 'The way around it isn’t cleared for turn-by-turn. Stay on your route and use caution.';
+
+/** Spoken when a reroute comes back safe but planning-only: guidance ends, never silently. */
+export const GUIDANCE_ENDED_SPOKEN = 'Turn-by-turn has stopped: the new route isn’t cleared for guidance. Follow the road signs.';
+
+/** Spoken when a safety pull-back (or a coverage change) reaches the trip under way. */
+export const GUIDANCE_WITHDRAWN_SPOKEN = 'Turn-by-turn has stopped for this route. Follow the road signs.';
+
+/** Phase 14: turn-by-turn runs only on a route the server cleared for it (Route.guidance). */
+export const canGuide = (r: Route): boolean => allowsTurnByTurn(r.guidance);
 
 export const NO_SAFE_ROUTE_MESSAGE = 'No verified safe route found for your truck. DrayVision will not show a route it could not verify.';
 
@@ -94,7 +108,8 @@ export function navReducer(s: NavState, e: NavEvent): NavState {
     case 'START': {
       if (s.phase !== 'previewing') return s;
       const route = s.routes[s.selected];
-      return route ? { phase: 'navigating', destination: s.destination, route, progress: null, lastAnnouncement: null, offer: null } : s;
+      // Phase 14: a planning-only route can be previewed and planned with, never guided.
+      return route && canGuide(route) ? { phase: 'navigating', destination: s.destination, route, progress: null, lastAnnouncement: null, offer: null } : s;
     }
     case 'PROGRESS':
       return s.phase === 'navigating' ? { ...s, progress: e.progress } : s;
@@ -104,11 +119,21 @@ export function navReducer(s: NavState, e: NavEvent): NavState {
       return s.phase === 'navigating' ? { phase: 'rerouting', destination: s.destination, route: s.route } : s;
     case 'REROUTED': {
       if (s.phase !== 'rerouting') return s;
-      const [route] = navigable(e.routes);
-      return route
-        ? { phase: 'navigating', destination: s.destination, route, progress: null, lastAnnouncement: null, offer: null }
-        : { phase: 'no-safe-route', destination: s.destination, message: e.refusal?.message ?? NO_SAFE_ROUTE_MESSAGE, hazards: e.refusal?.hazards ?? [], during: 'reroute' };
+      const routes = navigable(e.routes);
+      // Guidance continues only on a safe route cleared for turn-by-turn (the first one, in the
+      // server's order). Safe but planning-only (it leaves verified coverage, or a pull-back
+      // touches it): guidance ends and the driver keeps the route to plan with.
+      const route = routes.find(canGuide);
+      if (route) return { phase: 'navigating', destination: s.destination, route, progress: null, lastAnnouncement: null, offer: null };
+      if (routes.length > 0) return { phase: 'previewing', destination: s.destination, routes, selected: 0 };
+      return { phase: 'no-safe-route', destination: s.destination, message: e.refusal?.message ?? NO_SAFE_ROUTE_MESSAGE, hazards: e.refusal?.hazards ?? [], during: 'reroute' };
     }
+    case 'GUIDANCE_WITHDRAWN':
+      // A pull-back reached this trip: guidance ends at once; the route stays to plan with, with
+      // the server's reason. Nothing here ever turns guidance back on — only a new plan can.
+      return s.phase === 'navigating' && !allowsTurnByTurn(e.guidance)
+        ? { phase: 'previewing', destination: s.destination, routes: [{ ...s.route, guidance: e.guidance }], selected: 0 }
+        : s;
     case 'PROFILE_CHANGED':
       if (s.phase === 'previewing') return { phase: 'planning', destination: s.destination };
       if (s.phase === 'navigating') return { phase: 'rerouting', destination: s.destination, route: s.route };
@@ -124,6 +149,7 @@ export function navReducer(s: NavState, e: NavEvent): NavState {
         navigable([e.route]).length === 1 &&
         !e.route.traffic_on_route.some((t) => t.item.id === avoiding.id) &&
         distanceToLine(avoiding.location, e.route.geometry).distanceM > e.clearanceM;
+      if (ok && !canGuide(e.route)) return { ...s, offer: { status: 'none', avoiding: s.offer.avoiding, message: DETOUR_PLANNING_ONLY_MESSAGE } };
       return ok ? { ...s, offer: { status: 'ready', avoiding: s.offer.avoiding, route: e.route } } : { ...s, offer: { status: 'none', avoiding: s.offer.avoiding, message: NO_DETOUR_MESSAGE } };
     }
     case 'OFFER_NONE':

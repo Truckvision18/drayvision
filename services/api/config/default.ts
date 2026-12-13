@@ -359,6 +359,19 @@ export const defaults: Omit<AppConfig, 'environment'> = {
   rights: {
     allowUnverified: true,
   },
+  // Phase 14: everything starts in the closed beta, turn-by-turn only on covered corridors. The
+  // data files ship empty: until corridors are verified and listed, every route is planning-only.
+  rollout: {
+    stage: 'CLOSED_BETA',
+    coverageFile: 'data/rollout/coverage.json',
+    pullbacksFile: 'data/rollout/pullbacks.json',
+    cameraAuditFile: 'data/rollout/camera-audit.json',
+    requireCoverage: true,
+    requireCameraAudit: true,
+    sampleSpacingM: 50,
+    reloadSeconds: 30,
+    stageApprovals: { PILOT: null, FEATURE_EXPANSION: null, NATIONAL: null },
+  },
   paths: {
     dataDir: 'data',
     routingDataVersionFile: 'services/routing/data-version.json',

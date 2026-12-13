@@ -1,4 +1,4 @@
-import { AdvertiserCategorySchema, DriverContextSchema } from '@drayvision/shared';
+import { AdvertiserCategorySchema, DriverContextSchema, RolloutStageSchema } from '@drayvision/shared';
 import { z } from 'zod';
 
 /**
@@ -565,6 +565,38 @@ export const configSchema = z.object({
   rights: z.object({
     /** Allow sources whose rights entry is still "unverified". Must be false in pilot/prod. */
     allowUnverified: z.boolean(),
+  }),
+  /**
+   * Phase 14: limited launch (docs/GO_LIVE.md). The stage, and where turn-by-turn may run. Pilot and
+   * prod start at CLOSED_BETA; every later stage needs its approval recorded below, and pilot / prod
+   * refuse to start without it.
+   */
+  rollout: z.object({
+    stage: RolloutStageSchema,
+    /** Covered corridors / launched regions (repo-relative). Turn-by-turn only inside them. */
+    coverageFile: z.string().min(1),
+    /** Safety pull-backs (repo-relative): planning-only until lifted with evidence. */
+    pullbacksFile: z.string().min(1),
+    /** Camera embed audits (repo-relative): only audited AUTHORIZED_EMBED cameras are embedded. */
+    cameraAuditFile: z.string().min(1),
+    /** false = turn-by-turn on every route (dev / test only — pilot / prod refuse to start). */
+    requireCoverage: z.boolean(),
+    /** false = registry AUTHORIZED_EMBED cameras embed without an audit (dev / test only). */
+    requireCameraAudit: z.boolean(),
+    /** Route geometry is checked against coverage and pull-backs at least every this many metres. */
+    sampleSpacingM: z.number().positive().max(500),
+    /** The files are re-read this often, so a pull-back takes effect without a restart. */
+    reloadSeconds: positiveInt,
+    /**
+     * Who approved each stage after the closed beta, and the evidence: PILOT = the go-live gate
+     * passed (`npm run gate -- --json` report); FEATURE_EXPANSION = the nav + port pilot judged
+     * stable; NATIONAL = the first state's region entry and its review.
+     */
+    stageApprovals: z.object({
+      PILOT: z.object({ approvedAt: z.iso.date(), approvedBy: z.string().min(1), evidenceRef: z.string().min(1) }).nullable(),
+      FEATURE_EXPANSION: z.object({ approvedAt: z.iso.date(), approvedBy: z.string().min(1), evidenceRef: z.string().min(1) }).nullable(),
+      NATIONAL: z.object({ approvedAt: z.iso.date(), approvedBy: z.string().min(1), evidenceRef: z.string().min(1) }).nullable(),
+    }),
   }),
   paths: z.object({
     /** Relative to repo root unless absolute. */

@@ -216,6 +216,12 @@ export type CameraDecision =
 export interface CameraPolicy {
   /** Sources switched off right now by ops (config cameras.disabledSources). */
   disabledSources: readonly string[];
+  /**
+   * Phase 14: cameras limited to audited authorized feeds — false = this AUTHORIZED_EMBED camera
+   * has no audit matching its current rights evidence (data/rollout/camera-audit.json). Absent = no
+   * audit required.
+   */
+  embedAudited?: (entry: CameraRegistryEntry) => boolean;
 }
 
 /**
@@ -233,6 +239,12 @@ export function decideCamera(registry: CameraRegistry, cameraId: string, policy:
     return { kind: 'DO_NOT_USE', reason: `source "${source.id}" is prohibited in the rights registry (${source.rights_id})`, entry };
   }
   if (entry.rights_status === 'LINK_ONLY') return { kind: 'LINK_ONLY', entry, source };
+  if (policy.embedAudited && !policy.embedAudited(entry)) {
+    // Authorized on paper but not (or no longer) audited: link out, never embed. Without an
+    // official page there is nothing to link to, so it isn't shown at all.
+    if (entry.official_page_url) return { kind: 'LINK_ONLY', entry, source };
+    return { kind: 'DO_NOT_USE', reason: `camera "${cameraId}" is AUTHORIZED_EMBED but not audited (data/rollout/camera-audit.json) and has no official page to link to`, entry };
+  }
   return { kind: 'EMBED', entry: entry as AuthorizedEmbedCamera, source };
 }
 

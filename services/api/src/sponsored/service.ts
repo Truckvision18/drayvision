@@ -30,6 +30,7 @@ import {
   type TruckAttribute,
   type TruckAttributeInput,
   type TruckAttributeKey,
+  stageAtLeast,
 } from '@drayvision/shared';
 import type { z } from 'zod';
 import type { AppConfig } from '../../config/index.js';
@@ -113,6 +114,10 @@ export class SponsoredService {
   /** Sponsored content is served only when switched on AND the advertiser-listings rights allow display here. */
   rights(): { allowed: boolean; reason: string } {
     if (!this.cfg.enabled) return { allowed: false, reason: 'sponsored content is switched off (sponsored.enabled = false)' };
+    // Phase 14: advertiser inventory opens only after the nav + port pilot is stable.
+    if (!stageAtLeast(this.d.config.rollout.stage, 'FEATURE_EXPANSION')) {
+      return { allowed: false, reason: `advertiser inventory opens at the FEATURE_EXPANSION rollout stage (now ${this.d.config.rollout.stage})` };
+    }
     const r = decideUse(ADVERTISER_LISTINGS_RIGHTS_ID, 0, this.d.config.rights.allowUnverified);
     return { allowed: r.allowed, reason: r.reason };
   }

@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { TRAFFIC_DISCLAIMER, type DestinationMatch, type Route } from '@drayvision/shared';
 import { RouteCameras } from '../cameras/RouteCameras';
 import { NoSafeRoute } from '../components/NoSafeRoute';
+import { PlanningOnlyNotice } from '../components/PlanningOnlyNotice';
 import { RouteCard } from '../components/RouteCard';
 import { Button, Chip } from '../components/ui';
 import { LayerToggles } from '../map/LayerToggles';
@@ -133,6 +134,8 @@ function Previewing({
   const names = routeOptionNames(routes);
   return (
     <>
+      {/* Phase 14: the selected route can be planned with but not guided — said before anything else. */}
+      <PlanningOnlyNotice route={route} />
       {route ? (
         <View style={styles.stats} accessibilityRole="summary" testID="trip-stats">
           {tripStats(route, consent, now).map((s) => (

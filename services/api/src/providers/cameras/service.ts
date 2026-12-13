@@ -21,10 +21,12 @@ import {
   servableCameras,
   type AuthorizedEmbedCamera,
   type CameraDecision,
+  type CameraPolicy,
   type CameraRegistry,
   type CameraRegistryEntry,
   type CameraSourceEntry,
 } from '../../rights/cameras.js';
+import type { RolloutService } from '../../rollout/service.js';
 import type { TrafficService } from '../traffic/service.js';
 import { cameraImageAdapters } from './registry.js';
 import type { CameraImageAdapter, CameraImageType, ImageFetcher } from './types.js';
@@ -77,6 +79,8 @@ export interface CameraServiceDeps {
   now: () => Date;
   adapters?: ReadonlyMap<string, CameraImageAdapter>;
   log?: (msg: string, extra?: Record<string, unknown>) => void;
+  /** Phase 14: only audited AUTHORIZED_EMBED cameras are embedded (absent = no audit asked, e.g. unit tests). */
+  rollout?: Pick<RolloutService, 'embedAudited'>;
 }
 
 /**
@@ -112,8 +116,9 @@ export class CameraService {
     return this.deps.config.cameras;
   }
 
-  private get policy() {
-    return { disabledSources: this.cfg.disabledSources };
+  private get policy(): CameraPolicy {
+    const rollout = this.deps.rollout;
+    return { disabledSources: this.cfg.disabledSources, ...(rollout ? { embedAudited: (e: CameraRegistryEntry) => rollout.embedAudited(e) } : {}) };
   }
 
   /**

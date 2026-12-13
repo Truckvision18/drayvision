@@ -1,0 +1,21 @@
+{
+  "_example": "EXAMPLE ONLY — shows the format. Never copy values from here: evidence is written by the person who did the work, about the work they did. Delete this key in a real file (the gate rejects any file that has it).",
+  "period_start": "2027-01-05",
+  "period_end": "2027-02-05",
+  "active_drivers": 1,
+  "route_sessions": 1,
+  "total_cost_usd": 0,
+  "by_provider_usd": {
+    "tolls": 0
+  },
+  "cost_per_active_driver_usd": 0,
+  "cost_per_route_session_usd": 0,
+  "source_reports": [
+    "docs/gate/costs/week-2027-01-11.md"
+  ],
+  "advertiser_demand": {
+    "inquiries": 0,
+    "signed": 0,
+    "evidence_ref": "docs/gate/advertiser-demand.md"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "_example": "EXAMPLE ONLY — shows the format. Never copy values from here: evidence is written by the person who did the work, about the work they did. Delete this key in a real file (the gate rejects any file that has it).",
+  "checked_by": "<name>",
+  "checked_at": "2027-01-25",
+  "phone_widths_pt": [
+    375,
+    393,
+    430
+  ],
+  "facilities": [
+    {
+      "facility_id": "<data/facilities id>",
+      "entrance_id": "<its verified truck entrance id>",
+      "confirmed_by": "IMAGERY",
+      "evidence_ref": "docs/gate/destinations/<facility>.md",
+      "kbyg_renders_at_phone_width": true
+    }
+  ]
+}

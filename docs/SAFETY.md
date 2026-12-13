@@ -183,3 +183,28 @@ and the manual `nynj-routing` workflow.
   `REVIEWED_DRIVER_REPORT` provenance: the report id, the review date and the evidence.
 - When the API boots on a dataset containing the record, the report becomes `SHIPPED` and the
   reporter sees: "your report was verified and is now part of DrayVision's safety checks".
+
+## Where turn-by-turn may run (Phase 14)
+
+Safety validation decides whether a route may be **shown**. The rollout decides whether it may be
+**guided**. These are separate decisions, and the rollout never overrides a `REJECT`.
+
+- **Every route carries `guidance`.** It is `TURN_BY_TURN` only when the whole route stays inside
+  verified coverage (`data/rollout/coverage.json`) and no active pull-back touches it. Otherwise
+  it is `PLANNING_ONLY`, with the reason and the words the driver sees.
+  - Coverage means covered corridors in the closed beta, and launched regions from the pilot on.
+  - A planning-only route is planned, previewed and explained, but never guided.
+  - A route without a decision is planning-only. A missing decision never means go.
+- **A critical safety miss gets pulled back.** It goes in `data/rollout/pullbacks.json` with a
+  scope: everything, a coverage entry, a corridor, an area, or hazmat routing.
+  - The API re-reads the file every 30 s, with no restart.
+  - New routes and reroutes the scope touches are planning-only at once.
+  - Trips already under way end turn-by-turn at their next navigation poll (≤ 60 s), and the
+    driver is told out loud.
+- **Lifting a pull-back needs all three:** the miss explained; the dataset or corpus fixed, with a
+  golden case added so a release that repeats the miss is blocked; and the gate items it touched
+  re-passed.
+- **Unreadable rollout data fails closed.** Every route is planning-only, trips under way end, and
+  a `ROLLOUT_DATA_INVALID` alert fires until the file is fixed.
+
+Procedure and evidence: `docs/GO_LIVE.md`.

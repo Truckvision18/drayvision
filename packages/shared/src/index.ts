@@ -13,6 +13,7 @@ export * from './port.js';
 export * from './sponsored.js';
 export * from './traffic.js';
 export * from './toll.js';
+export * from './rollout.js';
 export * from './health.js';
 export * from './api.js';
 export * from './map.js';

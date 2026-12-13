@@ -3,10 +3,11 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RouteCameras } from '../cameras/RouteCameras';
 import { NoSafeRoute } from '../components/NoSafeRoute';
+import { PlanningOnlyNotice } from '../components/PlanningOnlyNotice';
 import { TollLine } from '../components/TollLine';
 import { Button } from '../components/ui';
 import { useNav } from '../navigation/NavContext';
-import { activeRoute, type NavState } from '../navigation/navState';
+import { activeRoute, canGuide, type NavState } from '../navigation/navState';
 import { AddWhatYouKnow } from '../contrib/AddWhatYouKnow';
 import { PortMoveBlock } from '../port/PortMoveBlock';
 import { DriverPhotos } from '../preview/DriverPhotos';
@@ -41,7 +42,8 @@ export function KnowBeforeYouGoScreen() {
   const route = activeRoute(state);
   const preview = dest.preview;
   const targetNoun = preview?.target.kind === 'VERIFIED_ENTRANCE' ? 'entrance' : 'address';
-  const canStart = state.phase === 'previewing' && route !== null && route.safety_result.status !== 'REJECT';
+  // Phase 14: Start only on a route the server cleared for turn-by-turn.
+  const canStart = state.phase === 'previewing' && route !== null && route.safety_result.status !== 'REJECT' && canGuide(route);
   const [contributing, setContributing] = useState(false);
 
   return (
@@ -119,6 +121,7 @@ export function KnowBeforeYouGoScreen() {
         {route ? <RouteCameras route={route} fromAlongM={0} /> : <Text style={styles.muted}>Shown once the route is planned.</Text>}
       </Section>
 
+      {state.phase === 'previewing' ? <PlanningOnlyNotice route={route} testID="kbyg-planning-only" /> : null}
       <Button label="Start Navigation" onPress={() => dispatch({ type: 'START' })} disabled={!canStart} testID="kbyg-start" />
     </ScrollView>
   );

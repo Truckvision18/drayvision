@@ -36,6 +36,8 @@ export const ALERT_SEVERITY = {
   REPORT_FAILURE: 'WARNING',
   /** A scheduled report is ready (daily ops summary, weekly cost report). */
   REPORT_READY: 'INFO',
+  /** Phase 14: data/rollout turned unreadable or invalid: every route is planning-only until fixed. */
+  ROLLOUT_DATA_INVALID: 'HIGH',
 } as const satisfies Record<string, AlertSeverity>;
 export type AlertKind = keyof typeof ALERT_SEVERITY;
 

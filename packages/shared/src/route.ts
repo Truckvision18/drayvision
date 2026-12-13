@@ -5,6 +5,7 @@ import { COVERAGE_NOTICE, HazardTypeSchema, RouteHazardSchema } from './hazard.j
 import { RouteTollSchema } from './toll.js';
 import { TrafficOnRouteSchema } from './traffic.js';
 import { ProfileRefSchema } from './truck.js';
+import { GuidanceSchema, NOT_CLEARED } from './rollout.js';
 
 /** Engine-independent maneuver kinds; the Valhalla adapter maps its codes onto these. */
 export const ManeuverTypeSchema = z.enum([
@@ -177,6 +178,12 @@ export const RouteSchema = z.object({
   /** Live traffic items along this route when it was served (fresh feeds only). */
   traffic_on_route: z.array(TrafficOnRouteSchema).default([]),
   safety_result: SafetyResultSchema,
+  /**
+   * Phase 14: may the app give turn-by-turn guidance on this route? The server decides per route
+   * from the rollout stage, the covered corridors / launched regions and active safety pull-backs.
+   * A route without a decision is planning-only (absence never means "go").
+   */
+  guidance: GuidanceSchema.default(NOT_CLEARED),
   data_versions: DataVersionsSchema,
   computed_at: IsoDateTimeSchema,
 });

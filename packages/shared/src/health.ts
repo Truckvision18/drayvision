@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IsoDateTimeSchema } from './geo.js';
+import { RolloutStatusSchema } from './rollout.js';
 
 const dep = z.enum(['up', 'down', 'not-configured']);
 
@@ -57,6 +58,11 @@ export const HealthResponseSchema = z.object({
       last_attempt_at: IsoDateTimeSchema.nullable(),
     }),
   ),
+  /**
+   * Phase 14: rollout stage, coverage, active safety pull-backs, camera audit. The API always
+   * sends it; optional so the app's live-feed check never fails on a server without it.
+   */
+  rollout: RolloutStatusSchema.optional(),
   /** Phase 13: upstream attempts and failures per metered provider today (UTC). */
   provider_errors: z.record(z.string(), z.object({ requests: z.number().int().nonnegative(), errors: z.number().int().nonnegative(), error_rate: z.number().min(0).max(1).nullable() })),
   time: IsoDateTimeSchema,

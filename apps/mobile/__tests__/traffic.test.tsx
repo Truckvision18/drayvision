@@ -86,7 +86,7 @@ describe('while driving: only safety-relevant traffic, never a feed to browse', 
     expect(banner).toBeTruthy();
     expect(screen.getByText(new RegExp(reported.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeTruthy();
     // The app asked OUR API about the route it is driving (never a 511 source).
-    expect(server.trafficCorridor).toHaveBeenCalledWith(lRoute('route-1').geometry, 0);
+    expect(server.trafficCorridor).toHaveBeenCalledWith(lRoute('route-1').geometry, 0, false);
     await waitFor(() => expect(voice.said).toContain('Caution: incident ahead on I-278.'));
     expect(voice.said.filter((s) => s.startsWith('Caution')).length).toBe(1);
   });

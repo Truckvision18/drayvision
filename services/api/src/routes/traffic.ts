@@ -2,6 +2,7 @@ import { TrafficCorridorRequestSchema, type LineCoordinates, type TrafficCorrido
 import type { FastifyInstance } from 'fastify';
 import { requireOps } from '../auth.js';
 import type { AppContext } from '../context.js';
+import { lineFrom } from '../rollout/geometry.js';
 import { parseBBox, parseBody } from './schemas.js';
 
 /**
@@ -10,7 +11,9 @@ import { parseBBox, parseBody } from './schemas.js';
  * items from fresh feeds, each with its source timestamp and the agencies' disclaimer.
  *
  *   GET  /traffic?bbox=          incidents, closures, roadwork, alerts in view (+ feed status)
- *   POST /traffic/corridor       items along a route (ahead of from_along_m) + speeds
+ *   POST /traffic/corridor       items along a route (ahead of from_along_m) + speeds, and the
+ *                                rollout decision for the route ahead (Phase 14: a pull-back
+ *                                reaches a trip in progress at its next poll)
  *   GET  /traffic/feeds          ops: every feed's health (OK / STALE / NEVER / DISABLED)
  */
 export function registerTrafficRoutes(app: FastifyInstance, ctx: AppContext): void {
@@ -26,12 +29,17 @@ export function registerTrafficRoutes(app: FastifyInstance, ctx: AppContext): vo
     const body = parseBody(TrafficCorridorRequestSchema, req.body);
     const geometry = body.geometry as LineCoordinates;
     const live = await t.current();
+    // Decided afresh on every poll, for what is still ahead. Hazmat not stated → a HAZMAT
+    // pull-back applies (fail closed).
+    const guidance = ctx.rollout.guidanceFor(lineFrom(geometry, body.from_along_m), { hazmat: { carrying: body.hazmat_carrying ?? true } });
+    if (guidance.mode === 'PLANNING_ONLY') req.log.info({ guidance: guidance.reason, ref: guidance.ref, rollout_stage: ctx.rollout.stage }, 'trip in progress: turn-by-turn withdrawn');
     return {
       on_route: await t.corridor(geometry, body.from_along_m, live.items),
       speeds: await t.getSpeeds(geometry),
       feeds: live.feeds,
       disclaimer: t.disclaimer,
       as_of: ctx.now().toISOString(),
+      guidance,
     };
   });
 

@@ -316,7 +316,7 @@ function Shell() {
       <StatusBar barStyle="light-content" />
       <PlanMap ref={mapRef} cameraRef={cameraRef} sponsoredContext={sponsoredContext} onSponsoredPress={openSponsored} />
       <TopBar layout={layout} live={live} {...(guidance ? {} : { search: { query: search.query, setQuery: search.setQuery, submit: search.submit, busy: search.busy } })} />
-      {state.phase === 'previewing' && route ? <TurnBanner frame={layout.banner} route={route} /> : null}
+      {state.phase === 'previewing' && route && route.guidance.mode === 'TURN_BY_TURN' ? <TurnBanner frame={layout.banner} route={route} /> : null}
       <MapAttribution items={tileConfig.attribution} style={{ left: a.x, top: a.y, bottom: undefined, maxWidth: a.width }} />
       {snap === 'peek' ? <MapControls layout={layout} lowBridges={lowBridgeCount(route)} /> : null}
       <SheetHost
@@ -358,7 +358,7 @@ function goAction(g: PeekGo, on: { start: () => void; plan: () => void; profiles
     case 'resume':
       return { kind: 'resume', onPress: on.resume };
     case 'none':
-      return { kind: 'none', reason: g.reason ?? '' };
+      return { kind: 'none', reason: g.reason ?? '', ...(g.label ? { label: g.label } : {}) };
   }
 }
 

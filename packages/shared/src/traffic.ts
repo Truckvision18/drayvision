@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IdSchema, IsoDateTimeSchema, LineCoordinatesSchema, LngLatSchema } from './geo.js';
+import { GuidanceSchema } from './rollout.js';
 
 /**
  * Live traffic, incidents, roadwork and alerts (Phase 7). Distinct from Hazard: these are
@@ -102,6 +103,11 @@ export const TrafficCorridorRequestSchema = z
     geometry: LineCoordinatesSchema.min(2),
     /** Ignore items behind this distance along the geometry (navigation: what's ahead). */
     from_along_m: z.number().nonnegative().default(0),
+    /**
+     * Phase 14: does the truck on this trip carry hazardous materials? Lets a HAZMAT pull-back
+     * reach a trip in progress. Absent = not known, and a HAZMAT pull-back applies (fail closed).
+     */
+    hazmat_carrying: z.boolean().optional(),
   })
   .strict();
 export type TrafficCorridorRequest = z.input<typeof TrafficCorridorRequestSchema>;
@@ -112,6 +118,13 @@ export const TrafficCorridorResponseSchema = z.object({
   feeds: z.array(FeedStatusSchema),
   disclaimer: z.string().min(1),
   as_of: IsoDateTimeSchema,
+  /**
+   * Phase 14: the rollout decision for the route AHEAD of from_along_m, made again on every poll,
+   * so a safety pull-back reaches a trip already under way (the app ends turn-by-turn when it is
+   * PLANNING_ONLY). Absent (an older server) = no new decision: it never clears a route for
+   * guidance, which only POST /route does.
+   */
+  guidance: GuidanceSchema.optional(),
 });
 export type TrafficCorridorResponse = z.infer<typeof TrafficCorridorResponseSchema>;
 

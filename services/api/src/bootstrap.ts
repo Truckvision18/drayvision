@@ -39,6 +39,8 @@ import { MemoryMetricsStore, PgMetricsStore } from './metrics/store.js';
 import { Alerter, budgetAlert, MemoryAlertStore, PgAlertStore } from './ops/alerts.js';
 import { type OpsLogger, jsonLogger, secretValues } from './ops/log.js';
 import { contextChecks, Readiness } from './ops/readiness.js';
+import { rolloutAlert, rolloutRefs } from './rollout/refs.js';
+import { RolloutService } from './rollout/service.js';
 import { MemoryOpsStore, PgOpsStore } from './ops/store.js';
 
 export class MissingEnvError extends Error {
@@ -88,6 +90,10 @@ export function createContext(
   // Phase 13: one meter for the whole deployment (Postgres), synced by every process.
   const meter = new Meter(config.budgets, { store: pool ? new PgMeterStore(pool) : new MemoryMeterStore() });
   const now = () => new Date();
+  // Phase 14: invalid rollout files (data/rollout) stop the boot; once running, a file that turns
+  // invalid pauses turn-by-turn everywhere and alerts (wired to the alerter below).
+  let onRolloutProblem: (problem: string) => void = () => undefined;
+  const rollout = new RolloutService({ config, refs: rolloutRefs(config, data), now, onProblem: (p) => onRolloutProblem(p) });
   const traffic = new TrafficService(cache, config, now);
   const contributions = new ContributionService({
     config,
@@ -98,7 +104,7 @@ export function createContext(
     zones: NoPhotoZones.load(config.contributions.noPhotoZoneFiles),
     now,
   });
-  const cameras = new CameraService({ config, registry: cameraRegistry, cache, meter, traffic, fetchImage: nodeImageFetcher, now });
+  const cameras = new CameraService({ config, registry: cameraRegistry, cache, meter, traffic, fetchImage: nodeImageFetcher, now, rollout });
   // An invalid terminal directory, or the mock status feed outside dev/test, stops the boot.
   const ports = new PortService({
     config,
@@ -139,6 +145,7 @@ export function createContext(
     secrets: secretValues(env),
   });
   meter.onEvent((e) => void alerts.raise(budgetAlert(e)));
+  onRolloutProblem = (p) => void alerts.raise(rolloutAlert(p));
 
   const ctx: AppContext = {
     config,
@@ -157,6 +164,7 @@ export function createContext(
     ports,
     sponsored,
     metrics,
+    rollout,
     // Replaced just below: the checks need the finished context.
     readiness: undefined as unknown as Readiness,
     alerts,

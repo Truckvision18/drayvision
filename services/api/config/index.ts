@@ -64,7 +64,28 @@ export function loadConfig(
       `Invalid DrayVision config for env "${env}":\n  - budgets.monthlyUsd.total: ${env} needs its own monthly budget (set it from the pilot's metered actuals; see docs/COSTS.md)`,
     );
   }
+  const rolloutProblem = rolloutConfigProblem(parsed.data);
+  if (rolloutProblem) throw new Error(`Invalid DrayVision config for env "${env}":\n  - ${rolloutProblem}`);
   return parsed.data;
+}
+
+/**
+ * Phase 14: a live environment never skips the rollout rules. Pilot / prod must check coverage and
+ * camera audits, and every stage past the closed beta needs its approval (and the ones before it)
+ * recorded with evidence. Returns the problem, or null.
+ */
+export function rolloutConfigProblem(config: AppConfig): string | null {
+  if (config.environment !== 'pilot' && config.environment !== 'prod') return null;
+  const r = config.rollout;
+  if (!r.requireCoverage) return 'rollout.requireCoverage: must be true in pilot / prod (turn-by-turn only inside verified coverage)';
+  if (!r.requireCameraAudit) return 'rollout.requireCameraAudit: must be true in pilot / prod (cameras limited to audited authorized feeds)';
+  const later = ['PILOT', 'FEATURE_EXPANSION', 'NATIONAL'] as const;
+  for (const s of later.slice(0, later.indexOf(r.stage as (typeof later)[number]) + 1)) {
+    if (!r.stageApprovals[s]) {
+      return `rollout.stageApprovals.${s}: stage ${r.stage} needs the ${s} approval recorded (approvedAt, approvedBy, evidenceRef) — see docs/GO_LIVE.md`;
+    }
+  }
+  return null;
 }
 
 /** Returns the names of required env vars that are missing or blank. */
