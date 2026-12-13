@@ -57,7 +57,9 @@ describe('Phase 10 — contributions are parked only', () => {
     await waitFor(() => screen.getByTestId('locked-uploads'));
     expect(screen.queryByTestId('add-what-you-know')).toBeNull();
     expect(screen.getByTestId('locked-uploads')).toHaveTextContent('Reports and photos can be sent when you’re parked.');
-    await gps.park(0, 0);
+    // Parking re-opens the gate, so this panel and the route's camera list mount and fetch again. The fakes
+    // reply at once, which lands just after gps.park's sync act(): park inside an async act so it settles there.
+    await settled(() => gps.park(0, 0));
     await waitFor(() => screen.getByTestId('add-what-you-know'));
   });
 });
