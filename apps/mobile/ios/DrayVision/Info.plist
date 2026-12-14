@@ -34,8 +34,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>DrayVision uses the camera, only while you’re parked, to photograph a facility’s truck entrance, gate or staging area for other drivers. Faces and licence plates are blurred before anyone else sees a photo.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<string>DrayVision uses your location to plan truck-safe routes from where you are, guide you turn by turn, and keep screens that aren’t safe to use while driving locked until you’re parked. It also places the reports and photos you choose to share and, only if you turn on gate-wait sharing for a trip, measures your terminal wait.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
@@ -72,6 +74,8 @@
 		<string>UIInterfaceOrientationPortrait</string>
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 	</array>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>

@@ -9,14 +9,18 @@
     "build": "tsc -b",
     "dev": "tsx watch src/server.ts",
     "start": "node dist/src/server.js",
+    "worker": "tsx src/worker.ts",
+    "start:worker": "node dist/src/worker.js",
     "migrate": "tsx src/db/migrate.ts",
     "rights:doc": "tsx scripts/gen-rights-doc.ts"
   },
   "dependencies": {
     "@drayvision/shared": "0.1.0",
+    "exif-reader": "2.0.3",
     "fastify": "^5.6.0",
     "ioredis": "^5.8.0",
     "pg": "^8.16.0",
+    "sharp": "0.35.5",
     "zod": "^4.1.0"
   },
   "devDependencies": {

@@ -1,83 +1,68 @@
-import type { Hazard, RouteValidation, TruckProfile } from '@drayvision/shared';
+import { COVERAGE_NOTICE, type Hazard, type LineCoordinates, type SafetyFinding, type SafetyResult } from '@drayvision/shared';
 import type { AppConfig } from '../../config/index.js';
-import type { RawRoute } from '../providers/types.js';
-import { distanceToLine } from './geometry.js';
+import type { ActiveDataset } from './dataset.js';
+import { judgeHazard, type TruckDims } from './judge.js';
 
-export interface ValidatedHazards {
-  validation: RouteValidation;
-  hazards: Hazard[];
-}
+const findingOf = (h: Hazard, reason: string): SafetyFinding => ({
+  hazard_id: h.id,
+  type: h.type,
+  reason,
+  source: {
+    source_id: h.provenance.source_id,
+    source_name: h.provenance.source_name,
+    source_date: h.provenance.source_date,
+    dataset_version: h.provenance.dataset_version,
+    source_record_id: h.provenance.source_record_id,
+  },
+});
 
 /**
- * Phase 5 route validation layer. Independent of the routing engine: even if Valhalla's truck
- * costing misses a restriction, every route is re-checked against our verified restriction
- * dataset before it is shown as navigable.
+ * validate(route, truck_profile) -> SafetyResult — the Phase 5 safety layer.
  *
- * Thresholds (margins, match radius, warn band) come from config.safety — never hard-coded.
+ * Independent of the routing engine: every segment of the route is checked against the
+ * restriction dataset (clearance vs height + margin, weight limits, truck prohibitions, hazmat).
+ * Exactly three outcomes: PASS, PASS_WITH_WARNINGS, REJECT (any CRITICAL finding).
+ *
+ * A PASS means "no record in this dataset version affects this truck" — NOT "this road is safe":
+ * absence of a record is not evidence of safety (result.notice says so on every result).
  */
 export function validateRoute(
-  route: RawRoute,
-  profile: TruckProfile,
-  restrictions: readonly Hazard[],
-  restrictionsVersion: string,
+  geometry: LineCoordinates,
+  profile: TruckDims,
+  dataset: ActiveDataset,
   safety: AppConfig['safety'],
-  now: Date = new Date(),
-): ValidatedHazards {
-  const violations: RouteValidation['violations'] = [];
-  const warnings: RouteValidation['warnings'] = [];
-  const onRoute: Hazard[] = [];
-
-  for (const h of restrictions) {
-    const { distanceM, alongM } = distanceToLine(h.location, route.geometry);
-    if (distanceM > safety.hazardMatchRadiusM) continue;
-    const attached: Hazard = { ...h, distanceAlongRouteM: alongM };
-    onRoute.push(attached);
-
-    switch (h.kind) {
-      case 'low-clearance': {
-        if (h.limit === undefined) {
-          warnings.push({ hazardId: h.id, reason: 'low clearance with unknown height' });
-          break;
-        }
-        const needed = profile.heightM + safety.clearanceMarginM;
-        if (h.limit < needed) {
-          violations.push({ hazardId: h.id, reason: `clearance ${h.limit.toFixed(2)}m < required ${needed.toFixed(2)}m` });
-        } else if (h.limit < needed + safety.clearanceWarnBandM) {
-          warnings.push({ hazardId: h.id, reason: `clearance ${h.limit.toFixed(2)}m within warning band` });
-        }
-        break;
-      }
-      case 'weight-limit': {
-        const gross = profile.grossWeightKg + safety.weightMarginKg;
-        if (h.limit === undefined) warnings.push({ hazardId: h.id, reason: 'weight limit with unknown value' });
-        else if (h.limit < gross) violations.push({ hazardId: h.id, reason: `weight limit ${h.limit}kg < ${gross}kg` });
-        break;
-      }
-      case 'length-limit':
-        if (h.limit !== undefined && h.limit < profile.lengthM) violations.push({ hazardId: h.id, reason: `length limit ${h.limit}m` });
-        break;
-      case 'width-limit':
-        if (h.limit !== undefined && h.limit < profile.widthM) violations.push({ hazardId: h.id, reason: `width limit ${h.limit}m` });
-        break;
-      case 'truck-prohibited':
-      case 'parkway':
-        violations.push({ hazardId: h.id, reason: h.kind });
-        break;
-      case 'hazmat-prohibited':
-      case 'tunnel':
-        if (profile.hazmat.length > 0) violations.push({ hazardId: h.id, reason: `${h.kind} with hazmat load` });
-        else if (h.kind === 'tunnel') warnings.push({ hazardId: h.id, reason: 'tunnel' });
-        break;
-      default:
-        if (h.severity === 'blocking') violations.push({ hazardId: h.id, reason: h.kind });
-        else if (h.severity === 'caution') warnings.push({ hazardId: h.id, reason: h.kind });
-    }
+  now: Date,
+  validationId: string,
+): SafetyResult {
+  const hazards: SafetyResult['hazards'] = [];
+  const violations: SafetyFinding[] = [];
+  const warnings: SafetyFinding[] = [];
+  for (const m of dataset.index.match(geometry)) {
+    const j = judgeHazard(m.hazard, profile, safety, now);
+    hazards.push({ hazard: m.hazard, distance_along_route_m: m.alongM, verdict: j.verdict, reason: j.reason });
+    if (j.verdict === 'CRITICAL') violations.push(findingOf(m.hazard, j.reason));
+    if (j.verdict === 'WARNING') warnings.push(findingOf(m.hazard, j.reason));
   }
-
-  onRoute.sort((a, b) => (a.distanceAlongRouteM ?? 0) - (b.distanceAlongRouteM ?? 0));
-  const status: RouteValidation['status'] = violations.length > 0 ? 'fail' : warnings.length > 0 ? 'warn' : 'pass';
   return {
-    hazards: onRoute,
-    validation: { status, violations, warnings, restrictionsVersion, validatedAt: now.toISOString() },
+    status: violations.length > 0 ? 'REJECT' : warnings.length > 0 ? 'PASS_WITH_WARNINGS' : 'PASS',
+    validation_id: validationId,
+    hazards,
+    violations,
+    warnings,
+    restrictions_version: dataset.version,
+    notice: COVERAGE_NOTICE,
+    validated_at: now.toISOString(),
   };
+}
+
+/** Do two results carry the same decision? (Replay check: status + findings, not timestamps.) */
+export function sameDecision(a: SafetyResult, b: SafetyResult): boolean {
+  const key = (r: SafetyResult) =>
+    JSON.stringify({
+      s: r.status,
+      v: r.violations.map((f) => [f.hazard_id, f.reason]),
+      w: r.warnings.map((f) => [f.hazard_id, f.reason]),
+      d: r.restrictions_version,
+    });
+  return key(a) === key(b);
 }

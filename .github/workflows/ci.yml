@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Phase 5 release gate. Runs on EVERY change (a superset of "every change to the safety layer,
+  # the restriction data pipeline or the routing config") so it can be a required status check.
+  # A failure here is a regression and blocks release — it is never a warning.
+  safety-gate:
+    name: safety-gate (golden corpus 100%, fuzz, replay)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -b packages/shared services/api
+      - name: Golden-route corpus, fuzz, safety layer, validation log + replay, restriction pipeline
+        run: make golden
+
+  checks:
+    name: typecheck + all tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm --prefix apps/mobile ci
+      - run: npm run typecheck
+      - run: npm test
+
+  # A release tag only builds if the safety gate passed for that commit.
+  release-gate:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [safety-gate, checks]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Safety gate and checks passed for ${GITHUB_REF_NAME}."

@@ -1,0 +1,13 @@
+{
+  "_example": "EXAMPLE ONLY — shows the format. Never copy values from here: evidence is written by the person who did the work, about the work they did. Delete this key in a real file (the gate rejects any file that has it).",
+  "restrictions_version": "<served restriction dataset version>",
+  "reviewed_by": "<name>",
+  "reviewed_at": "2027-01-16",
+  "gaps": [
+    {
+      "gap": "<the known-gap sentence exactly as the dataset states it>",
+      "disposition": "ACCEPTED_WITH_NOTICE",
+      "explanation": "<why this is acceptable for launch, and what the driver is told>"
+    }
+  ]
+}

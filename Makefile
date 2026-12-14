@@ -2,7 +2,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
 .DEFAULT_GOAL := help
-.PHONY: help setup install env up up-routing down logs ps test test-node test-mobile typecheck check smoke rights-doc migrate
+.PHONY: help setup install env up up-routing down logs ps test test-node test-mobile test-pg typecheck check smoke rights-doc migrate routing-deps tiles routing-it extract routing-nynj golden restrictions-fetch restrictions-build pilot-up pilot-down pilot-ps pilot-logs prod-up prod-down prod-ps prod-logs ops-drill
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -40,6 +40,9 @@ test-node:
 test-mobile:
 	npm run test:mobile
 
+test-pg: ## Store behaviour suites (profiles, map usage, safety, contributions, ports, sponsored + metrics) against the compose Postgres (make up first)
+	PG_IT_URL=$${PG_IT_URL:-postgres://drayvision:drayvision@localhost:5432/drayvision} npx vitest run services/api/test/profile-repo.test.ts services/api/test/map-usage.test.ts services/api/test/safety-store.test.ts services/api/test/contribution-store.test.ts services/api/test/port-store.test.ts services/api/test/sponsored-store.test.ts
+
 typecheck: ## Strict TypeScript across api, shared, mobile
 	npm run typecheck
 
@@ -48,8 +51,72 @@ check: typecheck test ## Typecheck + tests
 smoke: ## Fail loudly on missing keys, then verify /health on the running stack
 	npx tsx scripts/smoke.ts
 
+routing-deps: ## Install the local routing toolchain (pyvalhalla + pyosmium; use a venv)
+	pip install -r services/routing/requirements.txt
+
+tiles: ## Build Valhalla tiles: make tiles EXTRACT=services/routing/extracts/<region>-<YYYY-MM-DD>.osm.pbf SHA=<sha256> [VALHALLA_BUILDER=local]
+	@test -n "$(EXTRACT)" || { echo "usage: make tiles EXTRACT=<region-YYYY-MM-DD.osm.pbf> SHA=<sha256>"; exit 1; }
+	services/routing/build-tiles.sh "$(EXTRACT)" $(SHA)
+
+routing-it: ## Real-Valhalla integration tests on the synthetic network (needs routing-deps)
+	services/routing/it.sh
+
+extract: ## Fetch + clip the dated NY/NJ extract: make extract DATE=YYYY-MM-DD (needs osmium-tool)
+	@test -n "$(DATE)" || { echo "usage: make extract DATE=YYYY-MM-DD"; exit 1; }
+	services/routing/fetch-extract.sh "$(DATE)"
+
+routing-nynj: ## Build (twice, must be identical), serve in Docker and test on the real NY/NJ graph
+	services/routing/nynj-it.sh $(EXTRACT)
+
+golden: ## Phase 5 release gate: golden-route corpus (100%), fuzz, safety + replay tests
+	npx vitest run services/api/test/golden.test.ts services/api/test/safety-fuzz.test.ts services/api/test/safety.test.ts services/api/test/safety-api.test.ts services/api/test/restrictions-ingest.test.ts
+
+restrictions-fetch: ## Download the official restriction sources: make restrictions-fetch [DATE=YYYY-MM-DD]
+	npx tsx scripts/restrictions.ts fetch $(if $(DATE),--date $(DATE),)
+
+restrictions-build: ## Build a restriction dataset version: make restrictions-build RAW=data/raw/restrictions/<date> [PUBLISH=1]
+	@test -n "$(RAW)" || { echo "usage: make restrictions-build RAW=data/raw/restrictions/<date> [PUBLISH=1]"; exit 1; }
+	npx tsx scripts/restrictions.ts build --raw $(RAW) $(if $(PUBLISH),--publish,)
+
 rights-doc: ## Regenerate docs/RIGHTS.md from the rights registry
 	npm run rights:doc
 
 migrate: ## Apply DB migrations to $$DATABASE_URL
 	npm -w @drayvision/api run migrate
+
+# ---- Phase 13: pilot / prod stacks (separate env files, keys, volumes, budgets) ----------------
+PILOT := GIT_SHA=$$(git rev-parse --short HEAD) docker compose --env-file .env.pilot -f infra/docker-compose.pilot.yml
+PROD := GIT_SHA=$$(git rev-parse --short HEAD) docker compose --env-file .env.prod -f infra/docker-compose.prod.yml
+
+pilot-up: ## Pilot stack: api, routing, worker, db, cache (+ migrate). Needs .env.pilot and built tiles
+	@test -f .env.pilot || { echo "Missing .env.pilot: cp infra/env/pilot.env.example .env.pilot and fill in the PILOT keys"; exit 1; }
+	@test -f services/routing/data-version.json || { echo "No routing graph: build the dated tile set first (make tiles EXTRACT=... SHA=...)"; exit 1; }
+	$(PILOT) up -d --build
+	@echo "Startup sequence running. /health and /ready answer 503 until it passes."
+
+pilot-down: ## Stop the pilot stack (volumes are kept)
+	$(PILOT) down
+
+pilot-ps: ## Pilot stack status
+	$(PILOT) ps
+
+pilot-logs: ## Tail pilot logs
+	$(PILOT) logs -f --tail=100
+
+prod-up: ## Production stack (its own .env.prod, keys, volumes and budget)
+	@test -f .env.prod || { echo "Missing .env.prod: cp infra/env/prod.env.example .env.prod and fill in the PROD keys"; exit 1; }
+	@test -f services/routing/data-version.json || { echo "No routing graph: build the dated tile set first (make tiles EXTRACT=... SHA=...)"; exit 1; }
+	$(PROD) up -d --build
+
+prod-down: ## Stop the production stack (volumes are kept)
+	$(PROD) down
+
+prod-ps: ## Production stack status
+	$(PROD) ps
+
+prod-logs: ## Tail production logs
+	$(PROD) logs -f --tail=100
+
+ops-drill: ## Phase 13 drills on a throwaway database: backup + restore, shared meter, alerts (PG_IT_URL=...)
+	@test -n "$(PG_IT_URL)" || { echo "usage: make ops-drill PG_IT_URL=postgres://user@host:port/db (the user must be allowed to CREATE DATABASE)"; exit 1; }
+	PG_IT_URL=$(PG_IT_URL) npx vitest run services/api/test/ops-pg.test.ts

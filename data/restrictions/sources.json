@@ -1,0 +1,13 @@
+{
+  "_comment": "Restriction sources for the pilot region, in priority order (Phase 5). Read by scripts/restrictions.ts. Every URL and field was verified against the publisher on 2026-11-30 (see data/restrictions/README.md).",
+  "region": "nynj-metro",
+  "regionFile": "services/routing/regions/nynj-metro.json",
+  "nbi": {
+    "releaseYear": 2025,
+    "states": ["NY", "NJ"],
+    "url": "https://www.fhwa.dot.gov/bridge/nbi/{year}/delimited/{state}{yy}.txt"
+  },
+  "nycLowBridges": {
+    "url": "https://www.nyc.gov/html/dot/downloads/misc/lowbridges_citywide_data_71309.kml"
+  }
+}

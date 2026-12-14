@@ -1,0 +1,163 @@
+{
+  "version": "dev-mock-1",
+  "sources": [
+    {
+      "id": "mock",
+      "name": "Development mock cameras",
+      "operator": "DrayVision (fixture)",
+      "attribution": "Mock camera (not a real feed)",
+      "official_site_url": null,
+      "default_rights_status": "LINK_ONLY",
+      "posture": "Development fixture with generated images. Refused outside dev/test.",
+      "terms_url": null,
+      "rights_id": null,
+      "inventory": "Hand-written fixtures.",
+      "min_refresh_interval_s": 30,
+      "rate_limit": null,
+      "mock": true
+    }
+  ],
+  "cameras": [
+    {
+      "camera_id": "mock:nj-tpk-13a",
+      "source": "mock",
+      "name": "Mock cam: NJ Turnpike Exit 13A (dev)",
+      "kind": "INTERCHANGE",
+      "location": {
+        "lng": -74.169,
+        "lat": 40.668
+      },
+      "roadway": "NJ Turnpike",
+      "direction": "Northbound",
+      "heading_deg": null,
+      "operator": null,
+      "attribution": null,
+      "rights_status": "AUTHORIZED_EMBED",
+      "rights_evidence": {
+        "authorized_by": "DrayVision (fixture: not a real camera)",
+        "terms_url": null,
+        "agreement_ref": "dev-fixture",
+        "note": "Generated placeholder images for development. Not a real camera."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 30,
+      "official_page_url": null,
+      "image": {
+        "adapter": "mock",
+        "url": null
+      }
+    },
+    {
+      "camera_id": "mock:port-newark-corbin",
+      "source": "mock",
+      "name": "Mock cam: Port Newark, Corbin St approach (dev)",
+      "kind": "PORT_APPROACH",
+      "location": {
+        "lng": -74.1515,
+        "lat": 40.686
+      },
+      "roadway": "Corbin St",
+      "direction": null,
+      "heading_deg": null,
+      "operator": null,
+      "attribution": null,
+      "rights_status": "AUTHORIZED_EMBED",
+      "rights_evidence": {
+        "authorized_by": "DrayVision (fixture: not a real camera)",
+        "terms_url": null,
+        "agreement_ref": "dev-fixture",
+        "note": "Generated placeholder images for development. Not a real camera."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 60,
+      "official_page_url": null,
+      "image": {
+        "adapter": "mock",
+        "url": null
+      }
+    },
+    {
+      "camera_id": "mock:goethals",
+      "source": "mock",
+      "name": "Mock cam: Goethals Bridge (dev)",
+      "kind": "BRIDGE",
+      "location": {
+        "lng": -74.1975,
+        "lat": 40.6355
+      },
+      "roadway": "I-278",
+      "direction": "Eastbound",
+      "heading_deg": null,
+      "operator": null,
+      "attribution": null,
+      "rights_status": "LINK_ONLY",
+      "rights_evidence": {
+        "authorized_by": null,
+        "terms_url": null,
+        "agreement_ref": null,
+        "note": "Default posture: display terms not confirmed."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 30,
+      "official_page_url": "https://example.com/mock-camera/goethals",
+      "image": null
+    },
+    {
+      "camera_id": "mock:holland",
+      "source": "mock",
+      "name": "Mock cam: Holland Tunnel approach (dev)",
+      "kind": "TUNNEL",
+      "location": {
+        "lng": -74.039,
+        "lat": 40.727
+      },
+      "roadway": "NJ-139",
+      "direction": null,
+      "heading_deg": null,
+      "operator": null,
+      "attribution": null,
+      "rights_status": "LINK_ONLY",
+      "rights_evidence": {
+        "authorized_by": null,
+        "terms_url": null,
+        "agreement_ref": null,
+        "note": "Default posture: display terms not confirmed."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 30,
+      "official_page_url": "https://example.com/mock-camera/holland",
+      "image": null
+    },
+    {
+      "camera_id": "mock:retired",
+      "source": "mock",
+      "name": "Mock cam: retired (dev)",
+      "kind": "HIGHWAY",
+      "location": {
+        "lng": -74.1,
+        "lat": 40.7
+      },
+      "roadway": null,
+      "direction": null,
+      "heading_deg": null,
+      "operator": null,
+      "attribution": null,
+      "rights_status": "DO_NOT_USE",
+      "rights_evidence": {
+        "authorized_by": null,
+        "terms_url": null,
+        "agreement_ref": null,
+        "note": "Fixture: an operator asked us to stop showing this camera."
+      },
+      "recorded_at": "2026-12-02",
+      "recorded_by": "fixture",
+      "refresh_interval_s": 30,
+      "official_page_url": null,
+      "image": null
+    }
+  ]
+}

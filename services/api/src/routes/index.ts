@@ -1,174 +1,110 @@
-import type { HealthResponse, Route } from '@drayvision/shared';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { z } from 'zod';
-import { meteredCall, stableKey } from '../cache/metered.js';
+import type { HealthResponse } from '@drayvision/shared';
+import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../context.js';
+import { NotFoundError } from '../errors.js';
+import { requireOps } from '../auth.js';
 import { RIGHTS_REGISTRY_VERSION } from '../rights/registry.js';
-import { validateRoute } from '../safety/validate.js';
-import { BadRequestError, lineCoordinates, lngLat, parseBBox, parseBody, truckProfile } from './schemas.js';
+import { registerProfileRoutes } from './profiles.js';
+import { registerRoutingRoutes } from './routing.js';
+import { registerSafetyRoutes } from './safety.js';
+import { registerTrafficRoutes } from './traffic.js';
+import { registerCameraRoutes } from './cameras.js';
+import { registerTileRoutes } from './tiles.js';
+import { registerPreviewRoutes } from './preview.js';
+import { registerContributionRoutes } from './contributions.js';
+import { registerPortRoutes } from './ports.js';
+import { registerSponsoredRoutes } from './sponsored.js';
+import { registerMetricsRoutes } from './metrics.js';
+import { registerOpsRoutes } from './ops.js';
+import { parseBBox } from './schemas.js';
 
 /** Register every HTTP route. Each group is small on purpose — later phases grow them. */
 export function registerRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { config, providers, cache, meter, repo, data } = ctx;
-  const deps = { cache, meter, config };
-  /**
-   * Base URL the client used to reach us (so an Android emulator on 10.0.2.2 gets URLs it can
-   * resolve). Falls back to config.server.publicBaseUrl when no Host header is present.
-   */
-  const baseOf = (req: FastifyRequest): string =>
-    req.headers.host ? `${req.protocol}://${req.headers.host}` : config.server.publicBaseUrl;
 
   // ---- /health ---------------------------------------------------------------------------
-  app.get('/health', async (): Promise<HealthResponse> => {
-    const [dbUp, cacheUp, routing] = await Promise.all([repo.ping(), cache.ping(), providers.routing.status()]);
+  // Data versions, the startup sequence's result, every feed's and camera source's last success,
+  // and provider error rates. Spend and budgets are ops-only (/meter, /ops/budget).
+  // 200 when serving; 503 while not ready (a startup check failed: no routes are served), so any
+  // HTTP monitor pointed at /health pages on it. The body says which step failed and why.
+  app.get('/health', async (_req, reply) => {
+    const [dbUp, cacheUp, routing, feeds, cameraSources] = await Promise.all([
+      repo.ping(),
+      cache.ping(),
+      providers.routing.status(),
+      ctx.traffic.feeds().catch(() => []),
+      ctx.cameras.sourceHealth(config.ops.alerts.cameraSourceStaleSeconds).catch(() => []),
+    ]);
     const dependencies: HealthResponse['dependencies'] = {
       db: ctx.external.db ? (dbUp ? 'up' : 'down') : 'not-configured',
       cache: ctx.external.cache ? (cacheUp ? 'up' : 'down') : 'not-configured',
       routing: providers.routing.name === 'mock' ? 'not-configured' : routing.up ? 'up' : 'down',
     };
-    // Routing being down is "degraded" until Phase 4 ships a graph; db/cache down is degraded too.
-    const status = Object.values(dependencies).includes('down') ? 'degraded' : 'ok';
-    return {
+    const readiness = ctx.readiness.current();
+    const status = !readiness.ready ? 'not_ready' : Object.values(dependencies).includes('down') || feeds.some((f) => f.status === 'STALE') ? 'degraded' : 'ok';
+    const snap = meter.snapshot();
+    const provider_errors: HealthResponse['provider_errors'] = {};
+    for (const p of Object.keys(snap.dailyRequests)) {
+      provider_errors[p] = { requests: snap.dailyRequests[p] ?? 0, errors: snap.dailyErrors[p] ?? 0, error_rate: snap.errorRate[p] ?? null };
+    }
+    const body: HealthResponse = {
       status,
+      ready: readiness.ready,
       service: 'drayvision-api',
       version: ctx.build.version,
-      gitSha: ctx.build.gitSha,
+      git_sha: ctx.build.gitSha,
       environment: config.environment,
-      dataVersions: {
-        routingGraph: routing.graphVersion ?? data.routingGraphVersion,
-        restrictions: data.restrictionsVersion,
+      data_versions: {
+        routing_graph: routing.graphVersion ?? data.routingGraphVersion,
+        routing_engine: data.routingEngineVersion,
+        restrictions: data.restrictions.current.version,
         facilities: data.facilitiesVersion,
-        rightsRegistry: RIGHTS_REGISTRY_VERSION,
+        rights_registry: RIGHTS_REGISTRY_VERSION,
+        camera_registry: ctx.cameras.registryVersion,
       },
       dependencies,
+      readiness,
+      feeds: feeds.map((f) => ({ feed_id: f.feed_id, status: f.status, last_success_at: f.last_success_at, last_attempt_at: f.last_attempt_at })),
+      camera_sources: cameraSources,
+      rollout: ctx.rollout.status(ctx.sponsored.enabled()),
+      provider_errors,
       time: ctx.now().toISOString(),
     };
+    return reply.code(readiness.ready ? 200 : 503).send(body);
+  });
+
+  // ---- /ready ----------------------------------------------------------------------------
+  // For the container healthcheck / load balancer: 200 only when every startup check passed.
+  app.get('/ready', async (_req, reply) => {
+    const r = ctx.readiness.current();
+    return reply.code(r.ready ? 200 : 503).send({ ready: r.ready, failed: r.failed, reason: r.reason, checked_at: r.checked_at });
   });
 
   // ---- /meter (ops) ----------------------------------------------------------------------
-  app.get('/meter', async () => meter.snapshot());
-
-  // ---- /route ----------------------------------------------------------------------------
-  const routeBody = z.object({ origin: lngLat, destination: lngLat, profile: truckProfile, includeTolls: z.boolean().optional() });
-  app.post('/route', async (req) => {
-    const body = parseBody(routeBody, req.body);
-    const raws = await providers.routing.route(body);
-    const routes: Route[] = [];
-    for (const raw of raws) {
-      const { hazards, validation } = validateRoute(raw, body.profile, data.restrictions, data.restrictionsVersion, config.safety, ctx.now());
-      const route: Route = { ...raw, hazards, validation };
-      if (body.includeTolls) {
-        const t = await meteredCall(
-          deps,
-          { provider: 'tolls', rightsId: providers.tolls.rightsId, key: stableKey({ g: raw.geometry, p: body.profile }) },
-          () => providers.tolls.estimate(raw.geometry, body.profile),
-        );
-        route.tolls = { ...t.value, cached: t.cached };
-      }
-      routes.push(route);
-    }
-    const navigable = config.safety.blockOnFail ? routes.filter((r) => r.validation.status !== 'fail') : routes;
-    return { routes: navigable, rejected: routes.filter((r) => !navigable.includes(r)).map((r) => ({ id: r.id, validation: r.validation })) };
-  });
-
-  // ---- /tolls ----------------------------------------------------------------------------
-  const tollBody = z.object({ geometry: lineCoordinates, profile: truckProfile });
-  app.post('/tolls', async (req) => {
-    const body = parseBody(tollBody, req.body);
-    const geometry = body.geometry as Array<[number, number]>;
-    const r = await meteredCall(
-      deps,
-      { provider: 'tolls', rightsId: providers.tolls.rightsId, key: stableKey({ g: geometry, p: body.profile }) },
-      () => providers.tolls.estimate(geometry, body.profile),
-    );
-    return { ...r.value, cached: r.cached };
-  });
-
-  // ---- /traffic --------------------------------------------------------------------------
-  app.get<{ Querystring: { bbox?: string } }>('/traffic', async (req) => {
-    const bbox = parseBBox(req.query.bbox, true)!;
-    const r = await meteredCall(deps, { provider: 'traffic', rightsId: providers.traffic.rightsId, key: bbox.join(',') }, () =>
-      providers.traffic.events(bbox),
-    );
-    return { events: r.value, cached: r.cached };
-  });
-
-  // ---- /cameras --------------------------------------------------------------------------
-  app.get<{ Querystring: { bbox?: string } }>('/cameras', async (req) => {
-    const base = baseOf(req);
-    const bbox = parseBBox(req.query.bbox, true)!;
-    const r = await meteredCall(deps, { provider: 'cameras', rightsId: providers.cameras.rightsId, key: `list:${bbox.join(',')}` }, () =>
-      providers.cameras.list(bbox),
-    );
-    // Always point clients at OUR image endpoint, never the upstream URL.
-    const cameras = r.value.map((c) => ({ ...c, imageUrl: `${base}/cameras/${encodeURIComponent(c.id)}/image` }));
-    return { cameras, cached: r.cached };
-  });
-
-  app.get<{ Params: { id: string } }>('/cameras/:id/image', async (req, reply) => {
-    const r = await meteredCall(deps, { provider: 'cameras', rightsId: providers.cameras.rightsId, key: `img:${req.params.id}` }, async () => {
-      const img = await providers.cameras.image(req.params.id);
-      return { contentType: img.contentType, b64: img.body.toString('base64') };
-    });
-    return reply.type(r.value.contentType).send(Buffer.from(r.value.b64, 'base64'));
-  });
-
-  // ---- /imagery (Know Before You Go previews) --------------------------------------------
-  app.get<{ Querystring: { lng?: string; lat?: string; heading?: string } }>('/imagery/preview', async (req, reply) => {
-    const loc = parseBody(lngLat, { lng: Number(req.query.lng), lat: Number(req.query.lat) });
-    const heading = Number(req.query.heading ?? 0);
-    if (!Number.isFinite(heading)) throw new BadRequestError('heading must be a number');
-    const r = await meteredCall(
-      deps,
-      { provider: 'imagery', rightsId: providers.imagery.rightsId, key: stableKey({ loc, heading }) },
-      async () => {
-        const img = await providers.imagery.preview(loc, heading);
-        return { contentType: img.contentType, b64: img.body.toString('base64') };
-      },
-    );
-    return reply.type(r.value.contentType).send(Buffer.from(r.value.b64, 'base64'));
+  // Per-provider calls and estimated spend, per month and per UTC day, with alert thresholds.
+  app.get('/meter', async (req) => {
+    requireOps(req, config, ctx.env, 'The metering snapshot');
+    return meter.snapshot();
   });
 
   // ---- /facilities -----------------------------------------------------------------------
   app.get<{ Querystring: { bbox?: string } }>('/facilities', async (req) => ({ facilities: await repo.facilities(parseBBox(req.query.bbox)) }));
-  app.get<{ Params: { id: string } }>('/facilities/:id', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/facilities/:id', async (req) => {
     const f = await repo.facility(req.params.id);
-    return f ?? reply.code(404).send({ error: 'not found' });
+    if (!f) throw new NotFoundError(`Facility ${req.params.id} not found`);
+    return f;
   });
 
-  // ---- /ports ----------------------------------------------------------------------------
-  app.get('/ports', async () => {
-    const ports = (await repo.facilities(null)).filter((f) => f.kind === 'port-terminal');
-    const waits = await repo.latestWaitTimes(ports.map((p) => p.id));
-    return { ports: ports.map((p) => ({ ...p, latestWait: waits.find((w) => w.facilityId === p.id) ?? null })) };
-  });
-
-  // ---- /sponsored ------------------------------------------------------------------------
-  app.get<{ Querystring: { bbox?: string } }>('/sponsored', async (req) => {
-    const listings = await repo.sponsored(parseBBox(req.query.bbox), ctx.now());
-    // Sponsored content is ALWAYS labelled, whatever the DB says.
-    return { listings: listings.map((l) => ({ ...l, label: 'Sponsored' as const })) };
-  });
-
-  // ---- /tiles (MapTiler proxy — keys never reach the client) -----------------------------
-  app.get('/tiles/style.json', async (req) => {
-    const base = baseOf(req);
-    const r = await meteredCall(deps, { provider: 'tiles', rightsId: providers.tiles.rightsId, key: `style:${base}` }, () =>
-      providers.tiles.style(base),
-    );
-    return r.value;
-  });
-
-  app.get<{ Params: { '*': string } }>('/tiles/proxy/*', async (req, reply) => {
-    const path = req.params['*'];
-    if (path.includes('..')) throw new BadRequestError('invalid path');
-    const query = new URLSearchParams(req.url.split('?')[1] ?? '');
-    query.delete('key');
-    const base = baseOf(req);
-    const r = await meteredCall(deps, { provider: 'tiles', rightsId: providers.tiles.rightsId, key: `${base}|${path}?${query.toString()}` }, async () => {
-      const res = await providers.tiles.resource(path, query, base);
-      return { contentType: res.contentType, b64: res.body.toString('base64') };
-    });
-    return reply.type(r.value.contentType).send(Buffer.from(r.value.b64, 'base64'));
-  });
+  registerTileRoutes(app, ctx);
+  registerProfileRoutes(app, ctx);
+  registerRoutingRoutes(app, ctx);
+  registerSafetyRoutes(app, ctx);
+  registerTrafficRoutes(app, ctx);
+  registerCameraRoutes(app, ctx);
+  registerPreviewRoutes(app, ctx);
+  registerContributionRoutes(app, ctx);
+  registerPortRoutes(app, ctx);
+  registerSponsoredRoutes(app, ctx);
+  registerMetricsRoutes(app, ctx);
+  registerOpsRoutes(app, ctx);
 }

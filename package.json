@@ -2,7 +2,7 @@
   "name": "drayvision",
   "private": true,
   "version": "0.1.0",
-  "description": "DrayVision \u2014 truck-safe drayage navigation (monorepo)",
+  "description": "DrayVision — truck-safe drayage navigation (monorepo)",
   "type": "module",
   "engines": {
     "node": ">=20.11"
@@ -17,14 +17,16 @@
     "test": "npm run test:node && npm run test:mobile",
     "test:node": "vitest run",
     "test:mobile": "npm --prefix apps/mobile test -- --ci",
-    "smoke": "node scripts/smoke.mjs",
+    "smoke": "tsx scripts/smoke.ts",
+    "gate": "tsx scripts/gate.ts",
     "rights:doc": "npm -w @drayvision/api run rights:doc",
     "dev:api": "npm -w @drayvision/api run dev"
   },
   "devDependencies": {
     "@types/node": "^20.17.0",
+    "tsx": "^4.20.0",
     "typescript": "~5.9.3",
     "vitest": "^3.2.4",
-    "tsx": "^4.20.0"
+    "yaml": "2.9.1"
   }
 }

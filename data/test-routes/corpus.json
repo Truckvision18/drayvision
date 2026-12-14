@@ -1,3 +1,556 @@
 {
-  "routes": []
+  "corpus_version": "2026-11-30.1",
+  "region": "nynj-metro",
+  "written_against": "2026-11-30.d8038e87f9",
+  "profiles": {
+    "tall-40ft-container-rig": {
+      "height_m": 4.11,
+      "weight_kg": 36287,
+      "length_m": 21.03,
+      "width_m": 2.59,
+      "axle_count": 5,
+      "hazmat": {
+        "carrying": false,
+        "classes": []
+      }
+    },
+    "standard-12ft-box-truck": {
+      "height_m": 3.66,
+      "weight_kg": 11793,
+      "length_m": 9.75,
+      "width_m": 2.44,
+      "axle_count": 2,
+      "hazmat": {
+        "carrying": false,
+        "classes": []
+      }
+    }
+  },
+  "cases": [
+    {
+      "kind": "geometry",
+      "id": "nj4-over-grand-ave-englewood",
+      "description": "Grand Ave (NJ 93 / CR 501) under NJ 4, Englewood NJ — 4.22 m (13′10″) underclearance: a 13′6″ rig needs 4.26 m with margin; a 12′ box truck fits.",
+      "geometry": [
+        [
+          -73.981089,
+          40.876205
+        ],
+        [
+          -73.981089,
+          40.8789
+        ],
+        [
+          -73.981089,
+          40.881595
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "REJECT",
+          "critical": [
+            "nbi-nj-0206179-under"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "PASS",
+          "not_critical": [
+            "nbi-nj-0206179-under"
+          ]
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "Taller profile must reject while a standard profile passes.",
+        "evidence": "NBI 2025 NJ25 structure 0206179 (NJ 4 over GRAND AVE. (NJ 93 CR501)): item 54A=H, 54B=4.22 m; inspected 2024-06."
+      }
+    },
+    {
+      "kind": "geometry",
+      "id": "us1-9-over-e-homestead-ave-palisades-park",
+      "description": "East Homestead Ave under US 1&9 / US 46, Palisades Park NJ — 4.24 m underclearance: rejects a 13′6″ rig, passes a 12′ box truck.",
+      "geometry": [
+        [
+          -73.994439,
+          40.839716
+        ],
+        [
+          -73.994439,
+          40.842411
+        ],
+        [
+          -73.994439,
+          40.845106
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "REJECT",
+          "critical": [
+            "nbi-nj-0202150-under"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "PASS"
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "Taller profile must reject while a standard profile passes.",
+        "evidence": "NBI 2025 NJ25 structure 0202150 (US 1 & 9 US 46 over EAST HOMESTEAD AVENUE): 54A=H, 54B=4.24 m; inspected 2024-02."
+      }
+    },
+    {
+      "kind": "geometry",
+      "id": "arch-st-truss-over-passaic-river",
+      "description": "Arch Street bridge over the Passaic River — 4.18 m clearance OVER the bridge roadway (superstructure): rejects a 13′6″ rig on the deck, passes a 12′ box truck.",
+      "geometry": [
+        [
+          -74.169939,
+          40.920436
+        ],
+        [
+          -74.169939,
+          40.923131
+        ],
+        [
+          -74.169939,
+          40.925826
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "REJECT",
+          "critical": [
+            "nbi-nj-1600015-over"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "PASS"
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "Clearance over a bridge deck (through truss) must be checked, not just clearance under bridges.",
+        "evidence": "NBI 2025 NJ25 structure 1600015 (ARCH STREET over PASSAIC RIVER): item 53=4.18 m; inspected 2023-04."
+      }
+    },
+    {
+      "kind": "geometry",
+      "id": "belt-pkwy-under-francis-lewis-blvd",
+      "description": "Laurelton (Belt) Parkway under Francis Lewis Blvd, Queens — NYC DOT lists 9′6″ (2.90 m): rejects every truck profile.",
+      "geometry": [
+        [
+          -73.738148,
+          40.666053
+        ],
+        [
+          -73.738148,
+          40.668748
+        ],
+        [
+          -73.738148,
+          40.671443
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "REJECT",
+          "critical": [
+            "nycdot-lb-026cfdd196"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "REJECT",
+          "critical": [
+            "nycdot-lb-026cfdd196"
+          ]
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "Known low clearance on a NYC parkway must reject.",
+        "evidence": "NYC DOT Citywide Low Bridges (KML 2009-07-13): FRANCIS LEWIS BVD over LAURELTON (BELT) PARKWAY, 9 ft 6 in; NBI NY25 structures 2231690/2231700 also match."
+      }
+    },
+    {
+      "kind": "geometry",
+      "id": "cross-island-pkwy-under-union-tpke",
+      "description": "Cross Island Parkway under Union Turnpike, Queens — 2.99 m (9′10″) per NYC DOT and NBI: rejects every truck profile.",
+      "geometry": [
+        [
+          -73.72678,
+          40.738138
+        ],
+        [
+          -73.72678,
+          40.740833
+        ],
+        [
+          -73.72678,
+          40.743528
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "REJECT",
+          "critical": [
+            "nycdot-lb-07b037c55f",
+            "nbi-ny-000000002231850-under"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "REJECT",
+          "critical": [
+            "nycdot-lb-07b037c55f",
+            "nbi-ny-000000002231850-under"
+          ]
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "Two independent sources agree on a low clearance; both must be flagged with their sources.",
+        "evidence": "NYC DOT Citywide Low Bridges: UNION TURNPIKE over CROSS ISLAND PARKWAY 9 ft 10 in; NBI 2025 NY25 structure 2231850: 54A=H."
+      }
+    },
+    {
+      "kind": "geometry",
+      "id": "us1-9-over-e-central-blvd-clear",
+      "description": "East Central Blvd (CR 501) under US 1&9 / US 46 — 6.04 m underclearance (state DOT, inspected 2024): a 13′6″ rig must pass.",
+      "geometry": [
+        [
+          -73.991931,
+          40.842166
+        ],
+        [
+          -73.991931,
+          40.844861
+        ],
+        [
+          -73.991931,
+          40.847556
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "PASS",
+          "not_critical": [
+            "nbi-nj-0202152-under"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "PASS"
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "Must-pass: verified ample clearance must not be rejected (guards against over-strict regressions).",
+        "evidence": "NBI 2025 NJ25 structure 0202152 (US 1 & 9 US 46 over EAST CENTRAL BLVD(RT501)): 54A=H, 54B=6.04 m; inspected 2024-03."
+      }
+    },
+    {
+      "kind": "geometry",
+      "id": "court-st-truss-over-hackensack-clear",
+      "description": "Court St (CR 56) bridge over the Hackensack River — 4.80 m over the deck: a 13′6″ rig must pass.",
+      "geometry": [
+        [
+          -74.040281,
+          40.876405
+        ],
+        [
+          -74.040281,
+          40.8791
+        ],
+        [
+          -74.040281,
+          40.881795
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "PASS"
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "PASS"
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "Must-pass: a through-truss with enough headroom.",
+        "evidence": "NBI 2025 NJ25 structure 020004A (COURT ST. (CR 56) over HACKENSACK RIVER): item 53=4.80 m; inspected 2024-06."
+      }
+    },
+    {
+      "kind": "geometry",
+      "id": "nj21-over-dayton-ave-unknown-clearance",
+      "description": "Dayton Ave under NJ 21 — the state record contradicts itself (a road passes under per item 42B, none per item 54A): clearance is unverified, so it must REJECT, even for a 12′ box truck.",
+      "geometry": [
+        [
+          -74.118461,
+          40.866036
+        ],
+        [
+          -74.118461,
+          40.868731
+        ],
+        [
+          -74.118461,
+          40.871426
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "REJECT",
+          "critical": [
+            "nbi-nj-1603184-under"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "REJECT",
+          "critical": [
+            "nbi-nj-1603184-under"
+          ]
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "Unknown-clearance segment produces REJECT, not PASS.",
+        "evidence": "NBI 2025 NJ25 structure 1603184 (NJ 21 over DAYTON AVENUE): item 42B=1 (highway under) but item 54A=N (no highway/railroad beneath) with 54B=4.75 m — inconsistent coding, recorded as UNKNOWN_CLEARANCE."
+      }
+    },
+    {
+      "kind": "geometry",
+      "id": "north-dean-st-load-posted",
+      "description": "North Dean St bridge over Overpeck Creek, Englewood NJ — load-posted (NBI item 41 = P), posted limit not in our data: reject every truck until the posted value is ingested.",
+      "geometry": [
+        [
+          -73.969139,
+          40.903844
+        ],
+        [
+          -73.969139,
+          40.906539
+        ],
+        [
+          -73.969139,
+          40.909234
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "REJECT",
+          "critical": [
+            "nbi-nj-020015a-posting"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "REJECT",
+          "critical": [
+            "nbi-nj-020015a-posting"
+          ]
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "A weight limit we cannot verify is an unresolved critical hazard.",
+        "evidence": "NBI 2025 NJ25 structure 020015A (NORTH DEAN STREET over OVERPECK CREEK): item 41=P; inspected 2024-05."
+      }
+    },
+    {
+      "kind": "geometry",
+      "id": "baldwin-ave-closed-bridge",
+      "description": "Baldwin Ave bridge over Conrail & PATH, Jersey City — closed to all traffic (NBI item 41 = K): reject every truck.",
+      "geometry": [
+        [
+          -74.059911,
+          40.726636
+        ],
+        [
+          -74.059911,
+          40.729331
+        ],
+        [
+          -74.059911,
+          40.732026
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "REJECT",
+          "critical": [
+            "nbi-nj-0954163-status"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "REJECT",
+          "critical": [
+            "nbi-nj-0954163-status"
+          ]
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "Explicit closure is a truck prohibition.",
+        "evidence": "NBI 2025 NJ25 structure 0954163 (Baldwin Avenue over Conrail & Path): item 41=K; inspected 2024-07."
+      }
+    },
+    {
+      "kind": "geometry",
+      "id": "no-recorded-structure",
+      "description": "A stretch with no restriction record within reach (central NJ) — PASS, with the coverage notice: no record is NOT a safety guarantee.",
+      "geometry": [
+        [
+          -74.55,
+          40.447305
+        ],
+        [
+          -74.55,
+          40.45
+        ],
+        [
+          -74.55,
+          40.452695
+        ]
+      ],
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "status": "PASS"
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "status": "PASS"
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "Baseline: the safety layer must not invent restrictions; the notice must still state the gap.",
+        "evidence": "Dataset 2026-11-30.d8038e87f9 has no record within match range of this line (checked when the case was written)."
+      }
+    },
+    {
+      "kind": "od",
+      "id": "od-grand-ave-under-nj4",
+      "description": "Along Grand Ave across the NJ 4 underpass (Englewood): no route offered to a 13′6″ rig may pass under the 4.22 m structure.",
+      "origin": {
+        "lng": -73.981089,
+        "lat": 40.876205
+      },
+      "destination": {
+        "lng": -73.981089,
+        "lat": 40.881595
+      },
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "offered_routes_avoid": [
+            "nbi-nj-0206179-under"
+          ]
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "End-to-end: engine + safety layer must never offer the low underpass to a tall rig.",
+        "evidence": "NBI NJ25 0206179: 54B=4.22 m."
+      }
+    },
+    {
+      "kind": "od",
+      "id": "od-belt-pkwy-francis-lewis",
+      "description": "Along the Belt Parkway past Francis Lewis Blvd (Queens): no truck may be offered the 9′6″ underpass.",
+      "origin": {
+        "lng": -73.738148,
+        "lat": 40.666053
+      },
+      "destination": {
+        "lng": -73.738148,
+        "lat": 40.671443
+      },
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "offered_routes_avoid": [
+            "nycdot-lb-026cfdd196"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "offered_routes_avoid": [
+            "nycdot-lb-026cfdd196"
+          ]
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "End-to-end: a parkway low bridge must never be offered.",
+        "evidence": "NYC DOT Citywide Low Bridges: 9 ft 6 in."
+      }
+    },
+    {
+      "kind": "od",
+      "id": "od-dayton-ave-unknown",
+      "description": "Along Dayton Ave under NJ 21 (Passaic): the unknown-clearance underpass is never offered.",
+      "origin": {
+        "lng": -74.118461,
+        "lat": 40.866036
+      },
+      "destination": {
+        "lng": -74.118461,
+        "lat": 40.871426
+      },
+      "expect": [
+        {
+          "profile": "tall-40ft-container-rig",
+          "offered_routes_avoid": [
+            "nbi-nj-1603184-under"
+          ]
+        },
+        {
+          "profile": "standard-12ft-box-truck",
+          "offered_routes_avoid": [
+            "nbi-nj-1603184-under"
+          ]
+        }
+      ],
+      "provenance": {
+        "added_by": "DrayVision safety (Phase 5)",
+        "added_at": "2026-11-30",
+        "reason": "End-to-end: unknown clearance is never offered.",
+        "evidence": "NBI NJ25 1603184: items 42B and 54A disagree about the road beneath — clearance unverified."
+      }
+    }
+  ]
 }

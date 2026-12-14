@@ -1,0 +1,181 @@
+{
+  "version": "test-places-1",
+  "records": [
+    {
+      "id": "osm-fuel-near",
+      "name": "Doremus Diesel Plaza",
+      "kinds": [
+        "FUEL"
+      ],
+      "location": {
+        "lng": -74.088116,
+        "lat": 40.67
+      },
+      "address": "100 Doremus Ave, Newark, NJ",
+      "attributes": [
+        {
+          "key": "DIESEL",
+          "value": true
+        },
+        {
+          "key": "DEF",
+          "value": true
+        }
+      ],
+      "safety_relevant": false,
+      "provenance": {
+        "source": "OpenStreetMap",
+        "source_url": "https://www.openstreetmap.org/node/1001",
+        "rights_id": "osm",
+        "retrieved_at": "2026-12-01T00:00:00.000Z",
+        "source_record_id": "node/1001"
+      }
+    },
+    {
+      "id": "osm-fuel-far",
+      "name": "Turnpike Truck Fuel",
+      "kinds": [
+        "FUEL"
+      ],
+      "location": {
+        "lng": -74.1,
+        "lat": 40.751081
+      },
+      "address": null,
+      "attributes": [
+        {
+          "key": "DIESEL",
+          "value": true
+        }
+      ],
+      "safety_relevant": false,
+      "provenance": {
+        "source": "OpenStreetMap",
+        "source_url": "https://www.openstreetmap.org/node/1002",
+        "rights_id": "osm",
+        "retrieved_at": "2026-12-01T00:00:00.000Z",
+        "source_record_id": "node/1002"
+      }
+    },
+    {
+      "id": "osm-parking-designated",
+      "name": "Port Area Designated Truck Parking",
+      "kinds": [
+        "PARKING"
+      ],
+      "location": {
+        "lng": -74.1,
+        "lat": 40.597928
+      },
+      "address": "Port St, Newark, NJ",
+      "attributes": [
+        {
+          "key": "TRUCK_PARKING_SPACES",
+          "value": 60
+        },
+        {
+          "key": "OVERNIGHT_PARKING",
+          "value": true
+        }
+      ],
+      "safety_relevant": true,
+      "provenance": {
+        "source": "OpenStreetMap",
+        "source_url": "https://www.openstreetmap.org/node/1003",
+        "rights_id": "osm",
+        "retrieved_at": "2026-12-01T00:00:00.000Z",
+        "source_record_id": "node/1003"
+      }
+    },
+    {
+      "id": "osm-parking-lot",
+      "name": "Corbin St Lot",
+      "kinds": [
+        "PARKING"
+      ],
+      "location": {
+        "lng": -74.094058,
+        "lat": 40.674505
+      },
+      "address": null,
+      "attributes": [],
+      "safety_relevant": false,
+      "provenance": {
+        "source": "OpenStreetMap",
+        "source_url": "https://www.openstreetmap.org/node/1004",
+        "rights_id": "osm",
+        "retrieved_at": "2026-12-01T00:00:00.000Z",
+        "source_record_id": "node/1004"
+      }
+    },
+    {
+      "id": "osm-repair",
+      "name": "Corbin Truck Repair",
+      "kinds": [
+        "REPAIR"
+      ],
+      "location": {
+        "lng": -74.076233,
+        "lat": 40.67
+      },
+      "address": "20 Corbin St, Newark, NJ",
+      "attributes": [
+        {
+          "key": "SERVICE_BAYS",
+          "value": 4
+        }
+      ],
+      "safety_relevant": false,
+      "provenance": {
+        "source": "OpenStreetMap",
+        "source_url": "https://www.openstreetmap.org/node/1005",
+        "rights_id": "osm",
+        "retrieved_at": "2026-12-01T00:00:00.000Z",
+        "source_record_id": "node/1005"
+      }
+    },
+    {
+      "id": "osm-tire",
+      "name": "Fixture Truck Tire",
+      "kinds": [
+        "TIRE",
+        "REPAIR"
+      ],
+      "location": {
+        "lng": -74.135651,
+        "lat": 40.67
+      },
+      "address": null,
+      "attributes": [],
+      "safety_relevant": false,
+      "provenance": {
+        "source": "OpenStreetMap",
+        "source_url": "https://www.openstreetmap.org/node/1006",
+        "rights_id": "osm",
+        "retrieved_at": "2026-12-01T00:00:00.000Z",
+        "source_record_id": "node/1006"
+      }
+    },
+    {
+      "id": "osm-yard",
+      "name": "Fixture Container Yard",
+      "kinds": [
+        "YARD"
+      ],
+      "location": {
+        "lng": -74.082174,
+        "lat": 40.67
+      },
+      "address": "5 Yard Rd, Newark, NJ",
+      "attributes": [],
+      "safety_relevant": false,
+      "provenance": {
+        "source": "OpenStreetMap",
+        "source_url": "https://www.openstreetmap.org/node/1007",
+        "rights_id": "osm",
+        "retrieved_at": "2026-12-01T00:00:00.000Z",
+        "source_record_id": "node/1007"
+      }
+    }
+  ]
+}

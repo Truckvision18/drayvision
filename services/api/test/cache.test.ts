@@ -25,27 +25,54 @@ describe('MemoryCache', () => {
     await c.set('a', '1', 0);
     expect(await c.get('a')).toBeNull();
   });
+
+  it('setIfAbsent is atomic like Redis SET NX: of many concurrent callers exactly one wins, until the lease expires', async () => {
+    let t = 0;
+    const c = new MemoryCache(100, () => t);
+    const wins = await Promise.all(Array.from({ length: 50 }, (_, i) => c.setIfAbsent('lease', `owner-${i}`, 30)));
+    expect(wins.filter(Boolean)).toHaveLength(1);
+    expect(await c.get('lease')).toBe(`owner-${wins.indexOf(true)}`);
+    t = 29_999;
+    expect(await c.setIfAbsent('lease', 'late', 30)).toBe(false);
+    t = 30_000;
+    expect(await c.setIfAbsent('lease', 'next', 30)).toBe(true);
+  });
 });
 
 describe('Meter', () => {
   it('counts unpriced calls without inventing spend', () => {
     const m = new Meter(loadConfig('test', {}, {}).budgets);
     m.recordCall('tolls');
-    expect(m.snapshot()).toMatchObject({ calls: { tolls: 1 }, totalSpendUsd: null });
+    // tolls are unpriced → no spend invented for them (the total only sums priced providers)
+    expect(m.snapshot()).toMatchObject({ calls: { tolls: 1 }, spendUsd: { tolls: null }, totalSpendUsd: 0 });
     expect(m.budgetState('tolls')).toBe('ok');
   });
 
-  it('alerts and hard-stops at configured fractions and rolls over monthly', () => {
+  it('alerts from the first alert fraction, hard-stops above the ladder, and rolls over monthly', () => {
     let now = new Date('2026-11-04T00:00:00Z');
-    const budgets = loadConfig('test', { budgets: { unitCostUsd: { traffic: 1 }, monthlyUsd: { total: 10 } } }, {}).budgets;
-    const m = new Meter(budgets, () => now);
-    for (let i = 0; i < 8; i++) m.recordCall('traffic');
-    expect(m.budgetState('traffic')).toBe('alert');
-    m.recordCall('traffic');
-    m.recordCall('traffic');
-    expect(m.budgetState('traffic')).toBe('hard-stop');
+    const budgets = loadConfig('test', { budgets: { unitCostUsd: { tolls: 1 }, monthlyUsd: { total: 10 } } }, {}).budgets;
+    const m = new Meter(budgets, { now: () => now });
+    for (let i = 0; i < 4; i++) m.recordCall('tolls');
+    expect(m.budgetState('tolls')).toBe('ok');
+    m.recordCall('tolls'); // 50 %
+    expect(m.budgetState('tolls')).toBe('alert');
+    for (let i = 0; i < 7; i++) m.recordCall('tolls'); // 120 %: degraded, not stopped
+    expect(m.budgetState('tolls')).toBe('alert');
+    m.recordCall('tolls'); // 130 % ≥ hardStopAtFraction 1.25
+    expect(m.budgetState('tolls')).toBe('hard-stop');
     now = new Date('2026-12-01T00:00:00Z');
-    expect(m.budgetState('traffic')).toBe('ok');
+    expect(m.budgetState('tolls')).toBe('ok');
+  });
+
+  it('never stops traffic or a free provider, whatever the spend', () => {
+    const budgets = loadConfig('test', { budgets: { unitCostUsd: { feeds511: 1, traffic: 1 }, monthlyUsd: { total: 1 } } }, {}).budgets;
+    const m = new Meter(budgets);
+    for (let i = 0; i < 100; i++) m.recordCall('feeds511');
+    expect(m.totalFraction()).toBe(100);
+    expect(m.budgetState('feeds511')).toBe('alert');
+    expect(m.budgetState('traffic')).toBe('alert');
+    expect(m.budgetState('mapillary')).toBe('alert'); // unit cost 0: stopping it saves nothing
+    expect(m.budgetState('imagery')).toBe('hard-stop');
   });
 });
 

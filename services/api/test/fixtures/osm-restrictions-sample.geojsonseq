@@ -1,0 +1,6 @@
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-74.0,40.70],[-74.0,40.701],[-74.0,40.702]]},"properties":{"@type":"way","@id":101,"highway":"secondary","name":"Low Bridge Rd","maxheight":"12'6\"","bridge":"no"}}
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-74.01,40.70],[-74.01,40.701]]},"properties":{"@type":"way","@id":102,"highway":"residential","name":"Quiet St","hgv":"no","maxweight":"10 st"}}
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-74.02,40.70],[-74.02,40.701]]},"properties":{"@type":"way","@id":103,"highway":"primary","name":"Tunnel Ave","tunnel":"yes","hazmat":"no"}}
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-74.03,40.70],[-74.03,40.701]]},"properties":{"@type":"way","@id":104,"highway":"tertiary","name":"Odd Ave","maxheight":"low"}}
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-74.04,40.70],[-74.04,40.701]]},"properties":{"@type":"way","@id":105,"highway":"footway","maxheight":"2"}}
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-74.05,40.70],[-74.05,40.701]]},"properties":{"@type":"way","@id":106,"highway":"service","hgv":"destination","maxheight":"none"}}

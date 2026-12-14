@@ -1,0 +1,11 @@
+{
+  "id": "nynj-metro",
+  "name": "NY/NJ metro + Port of New York and New Jersey",
+  "_comment": "Pilot routing region. Covers the port terminals (Port Newark, Port Elizabeth, Bayonne, Red Hook, Staten Island/Howland Hook), the NJ Turnpike / I-95 / I-278 corridors, the Hudson crossings, NYC and the inner suburbs. Not the whole US: only what the pilot drives.",
+  "bbox": { "west": -74.6, "south": 40.4, "east": -73.6, "north": 41.1 },
+  "sources": [
+    { "name": "new-york", "url": "https://download.geofabrik.de/north-america/us/new-york-{yymmdd}.osm.pbf" },
+    { "name": "new-jersey", "url": "https://download.geofabrik.de/north-america/us/new-jersey-{yymmdd}.osm.pbf" }
+  ],
+  "known_gaps": "The bbox clips a sliver of Connecticut (Greenwich, NE corner) that neither source covers; no pilot trips go there."
+}

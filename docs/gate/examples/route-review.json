@@ -1,0 +1,17 @@
+{
+  "_example": "EXAMPLE ONLY — shows the format. Never copy values from here: evidence is written by the person who did the work, about the work they did. Delete this key in a real file (the gate rejects any file that has it).",
+  "reviewer": "<name — someone who did not build the routing or safety layer>",
+  "independent": true,
+  "reviewed_at": "2027-01-20",
+  "restrictions_version": "<served restriction dataset version>",
+  "routes": [
+    {
+      "validation_id": "<validation id from the route log>",
+      "profile": "tall-40ft-container-rig",
+      "origin": "<place>",
+      "destination": "<place>",
+      "verdict": "OK",
+      "notes": ""
+    }
+  ]
+}

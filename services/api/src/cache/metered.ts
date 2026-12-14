@@ -2,16 +2,25 @@ import type { AppConfig, MeteredProvider } from '../../config/index.js';
 import { decideUse } from '../rights/registry.js';
 import type { Cache } from './cache.js';
 import type { Meter } from './meter.js';
+import { HttpError } from '../errors.js';
 
-export class BudgetExceededError extends Error {
-  readonly statusCode = 503;
+export class BudgetExceededError extends HttpError {
   constructor(provider: string) {
-    super(`Monthly budget for ${provider} reached; serving cache only`);
+    super(503, 'BUDGET_EXCEEDED', `Monthly budget for ${provider} reached; serving cache only`);
   }
 }
 
-export class RightsDeniedError extends Error {
-  readonly statusCode = 451;
+/** Phase 13: a non-essential feature the budget ladder has paused (never routing, safety or traffic). */
+export class FeaturePausedError extends HttpError {
+  constructor(message: string) {
+    super(503, 'FEATURE_PAUSED', message);
+  }
+}
+
+export class RightsDeniedError extends HttpError {
+  constructor(reason: string) {
+    super(451, 'RIGHTS_DENIED', reason);
+  }
 }
 
 export interface MeteredDeps {
@@ -50,7 +59,13 @@ export async function meteredCall<T>(
 
   if (meter.budgetState(opts.provider) === 'hard-stop') throw new BudgetExceededError(opts.provider);
 
-  const value = await fetcher();
+  let value: T;
+  try {
+    value = await fetcher();
+  } catch (e) {
+    meter.recordError(opts.provider); // provider error rates (Phase 13 health)
+    throw e;
+  }
   meter.recordCall(opts.provider);
   if (decision.cacheTtlSeconds > 0) {
     await cache.set(cacheKey, JSON.stringify(value), decision.cacheTtlSeconds).catch(() => undefined);

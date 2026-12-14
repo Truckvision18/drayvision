@@ -1,0 +1,19 @@
+{
+  "_example": "EXAMPLE ONLY — shows the format. Never copy values from here: evidence is written by the person who did the work, about the work they did. Delete this key in a real file (the gate rejects any file that has it).",
+  "provider": "<commercial routing provider>",
+  "provider_api": "<product / API and version used, as its docs name it>",
+  "compared_at": "2027-01-16",
+  "compared_by": "<name>",
+  "corpus_version": "<corpus_version>",
+  "cases": [
+    {
+      "case_id": "nj4-over-grand-ave-englewood",
+      "profile": "tall-40ft-container-rig",
+      "drayvision": "REJECT (nbi-nj-0206179-under)",
+      "provider_result": "<what the provider's truck route did>",
+      "agrees": true,
+      "note": ""
+    }
+  ],
+  "writeup_ref": "docs/gate/provider-comparison.md"
+}

@@ -16,7 +16,33 @@ const defaults: MobileConfig = {
     initialZoom: 10,
     minZoom: 3,
     maxZoom: 19,
+    defaultLayers: { hazards: true, traffic: true, cameras: false, facilities: true, sponsored: true },
+    defaultKindLayers: { parking: true, scales: true },
+    overlayFetchDebounceMs: 600,
   },
+  phone: {
+    edgeInset: 16,
+    gap: 8,
+    topGap: 4,
+    bottomGap: 8,
+    minTarget: 44,
+    statusRowHeight: 44,
+    searchHeight: 52,
+    searchFontSize: 17,
+    bannerHeight: 64,
+    tabBarHeight: 60,
+    minFontSize: 12,
+    control: { size: 44, labelHeight: 16, spacing: 6, cellWidth: 56 },
+    attributionHeight: 18,
+    sheet: { peek: 178, halfFraction: 0.47, minStep: 40, handleHeight: 36, sideInset: 8, flingVelocity: 0.5, tapSlop: 6, overdrag: 24 },
+    spring: { responseSeconds: 0.42, restDistance: 0.5, restVelocity: 0.02 },
+    reportCardMinHeight: 84,
+    liveStatusSeconds: 120,
+  },
+  voice: { language: 'en-US', rate: 0.5, staleAfterMs: 8_000, maxPending: 3, maxUtteranceMs: 3_000, msPerChar: 90 },
+  debug: { mapUsagePanel: true },
+  traffic: { navPollSeconds: 60, bannerLookaheadM: 16_000, detourClearanceM: 150 },
+  cameras: { corridorRefreshSeconds: 120, minStillRefreshMs: 1_000, ageTickSeconds: 15 },
   safety: {
     movingSpeedMps: 2.2, // ~5 mph
     parkedSpeedMps: 0.5,
@@ -30,20 +56,37 @@ const defaults: MobileConfig = {
     offRouteConfirmSeconds: 4,
     arrivalRadiusM: 50,
     announceAtM: [800, 300, 60],
+    maxAccuracyM: 50,
+    snapBacktrackM: 30,
+    rerouteMinIntervalSeconds: 10,
   },
+  ports: { waitRefreshSeconds: 120, trackingSampleSeconds: 10, trackingMaxAccuracyM: 50, trackingBatchPoints: 10, trackingFlushSeconds: 60, trackingMaxBuffered: 500 },
+  account: { devAccountId: 'dev-device-account' },
+  deviceCache: {
+    routeTtlSeconds: 300,
+    maxRoutes: 20,
+    originRoundingDecimals: 3, // ~110 m
+  },
+
   refresh: {
     trafficSeconds: 120,
     camerasSeconds: 60,
     facilitiesSeconds: 3_600,
+    restrictionsSeconds: 3_600,
+    sponsoredSeconds: 3_600,
+    tileConfigSeconds: 900,
   },
 };
 
 const overrides: Record<MobileEnvironment, DeepPartial<MobileConfig>> = {
   dev: {},
   pilot: {
+    account: { devAccountId: null }, // pilot needs real sign-in; never a shared dev id
     api: { baseUrl: { ios: 'https://pilot-api.drayvision.invalid', android: 'https://pilot-api.drayvision.invalid' } },
   },
   prod: {
+    account: { devAccountId: null },
+    debug: { mapUsagePanel: false },
     api: { baseUrl: { ios: 'https://api.drayvision.invalid', android: 'https://api.drayvision.invalid' } },
   },
 };

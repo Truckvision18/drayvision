@@ -1,5 +1,6 @@
 import { buildConfig } from '../src/config';
-import { checkStale, initialGate, isAllowed, reduceMotion, type GateState, type MotionSample } from '../src/safety/motionGate';
+import { checkStale, initialGate, reduceMotion, type GateState, type MotionSample } from '../src/safety/motionGate';
+import { parkedGate } from '../src/safety/parkedGate';
 
 const cfg = buildConfig('dev').safety;
 const sample = (t: number, speedMps: number | null, accuracyM = 5): MotionSample => ({ timestamp: t * 1000, speedMps, accuracyM });
@@ -8,9 +9,9 @@ const feed = (g: GateState, ...ss: MotionSample[]) => ss.reduce((acc, s) => redu
 describe('motion gate', () => {
   it('starts unknown, which never unlocks gated features', () => {
     expect(initialGate.state).toBe('unknown');
-    expect(isAllowed('camera-stills', 'unknown')).toBe(false);
-    expect(isAllowed('camera-stills', 'moving')).toBe(false);
-    expect(isAllowed('camera-stills', 'parked')).toBe(true);
+    expect(parkedGate('cameras', 'unknown').open).toBe(false);
+    expect(parkedGate('cameras', 'moving').open).toBe(false);
+    expect(parkedGate('cameras', 'parked').open).toBe(true);
   });
 
   it('requires the configured dwell before PARKED', () => {
@@ -23,7 +24,7 @@ describe('motion gate', () => {
     const parked = feed(initialGate, sample(0, 0), sample(cfg.parkedDwellSeconds, 0));
     const g = feed(parked, sample(cfg.parkedDwellSeconds + 1, cfg.movingSpeedMps + 1));
     expect(g.state).toBe('unknown');
-    expect(isAllowed('preview-gallery', g.state)).toBe(false);
+    expect(parkedGate('previews', g.state).open).toBe(false);
   });
 
   it('ignores inaccurate fixes and never parks on them', () => {

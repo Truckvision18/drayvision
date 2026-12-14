@@ -1,6 +1,13 @@
 {
-  "datasetVersion": "0.0.0-empty",
-  "description": "Verified truck restriction records used by the Phase 5 route validation layer.",
-  "updatedAt": "2026-11-04",
-  "files": []
+  "datasetVersion": "2026-11-30.d8038e87f9",
+  "description": "Verified truck restriction datasets for the Phase 5 safety layer. datasetVersion is the version the API serves; every version listed stays on disk for replay.",
+  "versions": [
+    {
+      "version": "2026-11-30.d8038e87f9",
+      "file": "versions/2026-11-30.d8038e87f9.json",
+      "created_at": "2026-11-30T00:00:00.000Z",
+      "sha256": "2ad63fe83c32753d6b0c3ba8231e32b03e1a3b2c392a48875c073b901eedebc5",
+      "records": 3483
+    }
+  ]
 }
