@@ -13,7 +13,7 @@ New Jersey, not the whole US.
 ```bash
 make extract DATE=2026-11-01                     # → extracts/nynj-metro-2026-11-01.osm.pbf + manifests/nynj-metro-2026-11-01.json
 make tiles EXTRACT=services/routing/extracts/nynj-metro-2026-11-01.osm.pbf SHA=<sha256 from the manifest>
-make up-routing                                  # Valhalla in Docker, serving those tiles
+make up-routing                                  # Valhalla in Docker serving those tiles; restarts the API on them and waits until it's ready
 curl localhost:8080/health                       # data_versions.routing_graph = 2026-11-01, routing = up
 ```
 

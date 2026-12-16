@@ -46,13 +46,22 @@ make setup
 
 1. installs dependencies (npm workspaces for shared + api; `apps/mobile` is installed standalone),
 2. copies `infra/.env.example` to `.env` if it's missing,
-3. starts db (Postgres + PostGIS), cache (Redis) and the api in Docker and waits until they're healthy,
+3. starts db (Postgres + PostGIS), cache (Redis), the api and the worker in Docker (compose starts
+   the api and worker once db and cache are healthy),
 4. runs the **smoke test**. It **fails loudly** if a key that `DRAYVISION_ENV` requires is
    missing or blank, then checks `/health`.
 
 On a fresh clone the smoke test (and the api container) **will fail until you set
 `MAPTILER_KEY`** in `.env`. That is intended. To see what each environment requires, look at
-`requiredEnv` in `services/api/config/*.ts`.
+`requiredEnv` in `services/api/config/*.ts`. To run locally with no keys at all, set
+`TILE_SOURCE=mock` in `.env`. That gives a placeholder map credited "Mock aerial (development
+only)" instead of MapTiler; it is for local work, not for pilot or prod.
+
+Until a routing graph is built and served, the API is up but **not ready**: it refuses routes,
+`docker compose ps` shows the api as unhealthy (its healthcheck is "ready"), and the smoke test
+passes with a note. Build the graph (`make extract`, `make tiles`; see
+`services/routing/README.md`), then run `make up-routing`. It starts Valhalla on those tiles,
+restarts the API so it loads the new graph, and waits until the API is ready.
 
 ### Unit tests: no keys, no Docker
 
@@ -93,7 +102,7 @@ The app opens to an empty map on the **Plan** screen. The map style comes from
 | Apply DB migrations to `$DATABASE_URL` | `make migrate` (the local container applies them on first boot) |
 | Regenerate `docs/RIGHTS.md` after a registry change | `make rights-doc` (a test fails if you forget) |
 | Build routing tiles (Phase 4) | `make tiles EXTRACT=services/routing/extracts/<region>-<YYYY-MM-DD>.osm.pbf SHA=<sha256>` |
-| Start Valhalla once tiles exist | `make up-routing` |
+| Serve built tiles and restart the API on them | `make up-routing` (waits until the API is ready) |
 | Real-engine routing tests (synthetic network) | `make routing-deps` once (in a venv), then `make routing-it` |
 | Run the API outside Docker | `npm run dev:api` (uses `.env` values in your shell) |
 
@@ -552,8 +561,15 @@ npx vitest run services/api/test/ops-*.test.ts services/api/test/deploy.test.ts
 PG_IT_URL=postgres://… npx vitest run services/api/test/ops-pg.test.ts   # real pg_dump / pg_restore drill
 ```
 
-`docker compose up` itself needs a Docker host (not available in the build environment): run
-`make pilot-up` on the pilot host and check `curl -s 127.0.0.1:8080/health`.
+The dev stack was run in Docker on 2026-12-16:
+- the image build;
+- `make up` and `make smoke`;
+- a backup and restore drill inside the image (`pg_dump` 16.16, all 32 tables restored);
+- `make tiles` and `make up-routing` on the synthetic test network, after which `/route`
+  returned routes.
+
+The pilot stack still needs its own host: run `make pilot-up` there and check
+`curl -s 127.0.0.1:8080/health`.
 
 ## Phase 12: sponsored locations & advertisers
 
@@ -1047,7 +1063,7 @@ gate's report is the record.
 - [ ] Every rights registry entry in use is `verified` (pilot/prod refuse others)
 - [ ] `docs/COSTS.md` planning range replaced by Phase 13 metered actuals
 - [ ] Phase 13: `make pilot-up` on the pilot host brings the stack up clean; `/health` shows every data version; killing `routing` gives not-ready + an alert
-- [ ] Phase 13: the API image builds (verifies the `postgresql16-client` package) and the worker's first backup + restore drill pass on the pilot database
+- [ ] Phase 13: the worker's first backup + restore drill pass on the pilot database (the API image build, which verifies `postgresql16-client`, and a drill in the dev stack passed on 2026-12-16)
 - [ ] Phase 13: `ALERT_WEBHOOK_URL` reaches whoever is on call; `budgets.fixedMonthlyUsd` set from the hosting invoice; prod budget set from pilot actuals
 - [ ] Restriction dataset version stamped on every route and visible in `/health`
 - [ ] Parked-only gate (Phase 8) verified on real devices, iOS and Android: cameras, previews, uploads, sponsored content and the stops directory are all unavailable while moving

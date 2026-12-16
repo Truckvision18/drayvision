@@ -68,8 +68,9 @@ if (URL_) {
 }
 
 describe.skipIf(!URL_)('Valhalla truck routing on the synthetic ladder (real engine)', () => {
-  it('reports the dated extract as the graph version', async () => {
-    expect(await valhalla().status()).toEqual({ up: true, graphVersion: ladder.snapshotDate });
+  it('reports the dated extract as the graph version, plus the engine version and tile set it serves', async () => {
+    // engineVersion / tilesetLastModified (Phase 13) feed the readiness check's "unknown data version" guards.
+    expect(await valhalla().status()).toEqual({ up: true, graphVersion: ladder.snapshotDate, engineVersion: '3.9.1', tilesetLastModified: expect.any(Number) });
   });
 
   it.each(golden.cases)('$id → $expect', async (c) => {

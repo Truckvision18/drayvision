@@ -2,7 +2,7 @@
 # profile, because it serves a tile set that must be built first:
 #
 #   services/routing/build-tiles.sh services/routing/extracts/<region>-<YYYY-MM-DD>.osm.pbf <sha256>
-#   make up-routing
+#   make up-routing    # starts this service, then restarts the API so it loads the new data-version.json
 #
 # Tiles are built ONCE by build-tiles.sh (reproducible, dated) and served read-only here; the
 # container is told never to rebuild on start. Keep the tag in step with build-tiles.sh and

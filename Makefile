@@ -17,11 +17,19 @@ install: ## Install all dependencies (workspaces + mobile)
 env: ## Copy infra/.env.example to .env if missing
 	@if [ ! -f .env ]; then cp infra/.env.example .env && echo "Created .env from infra/.env.example — fill in your keys."; else echo ".env exists — leaving it alone."; fi
 
-up: env ## Start api + db + cache (docker compose)
-	$(COMPOSE) up -d --build --wait
+# No --wait here: the api container is healthy only when ready, and dev isn't ready until a routing
+# graph is built and served (make up-routing). Compose still starts api + worker only once db +
+# cache are healthy; `make smoke` then checks the API (and accepts that one gap in dev).
+up: env ## Start api + worker + db + cache (docker compose); `make smoke` checks the API
+	$(COMPOSE) up -d --build
+	@echo "Stack started. The API reports ready once a routing graph is served (make up-routing); until then /health says not ready at ROUTING. Check: make smoke"
 
-up-routing: env ## Start Valhalla too (requires built tiles; see services/routing/README.md)
-	$(COMPOSE) --profile routing up -d --wait
+# The API reads services/routing/data-version.json once, at startup, so it is recreated here to load
+# the graph just built; --wait then holds until it is ready (healthy), or fails.
+up-routing: env ## Serve the built tiles with Valhalla, restart the API on them, wait until ready
+	@test -f services/routing/data-version.json || { echo "No routing graph yet: build the tiles first (services/routing/README.md)"; exit 1; }
+	$(COMPOSE) --profile routing up -d --wait valhalla
+	$(COMPOSE) up -d --force-recreate --wait api worker
 
 down: ## Stop the local stack
 	$(COMPOSE) --profile routing down

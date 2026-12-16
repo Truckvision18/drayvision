@@ -246,7 +246,12 @@ export function contextChecks(ctx: AppContext, opts: { expectedMigration?: strin
       const routing = ctx.providers.routing;
       if (routing.name === 'mock') return devLike ? { ok: true, detail: 'mock routing engine (dev / test only)' } : { ok: false, detail: `the mock routing engine is not allowed in ${env}` };
       const recorded = ctx.data.routingGraphVersion;
-      if (recorded === 'not-built') return { ok: false, detail: `no routing graph recorded (${config.paths.routingDataVersionFile} missing): unknown data version` };
+      if (recorded === 'not-built') {
+        // The graph version is read once, at startup: a graph built since then needs a restart.
+        return existsSync(versionFile)
+          ? { ok: false, detail: `a routing graph was built after this process started (${config.paths.routingDataVersionFile} is there now): restart the API to load it` }
+          : { ok: false, detail: `no routing graph recorded (${config.paths.routingDataVersionFile} missing): unknown data version` };
+      }
       if (ctx.data.routingDataVersionSha256 !== null && fileSha256(versionFile) !== ctx.data.routingDataVersionSha256) {
         return { ok: false, detail: `${config.paths.routingDataVersionFile} changed since this process started (graph rebuilt?): restart the API to load the new data version` };
       }

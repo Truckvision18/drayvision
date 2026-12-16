@@ -141,6 +141,18 @@ describe('the API image', () => {
     expect(dockerfile).toMatch(/mkdir -p [^\n]*var\/backups[^\n]*&& chown -R node:node var/);
   });
 
+  it('pins an Alpine release, and its pg_dump / pg_restore are the database server major', () => {
+    // A floating node:22-alpine moved to an Alpine without postgresql16-client (Dec 2026), and a
+    // newer pg_restore fails the restore drill against an older server (transaction_timeout).
+    const base = /^ARG NODE_IMAGE=(node:\d+-alpine3\.\d+)$/m.exec(dockerfile)?.[1];
+    expect(base, 'the base image names its Alpine release').toBeDefined();
+    expect(dockerfile.match(/^FROM .*$/gm)).toEqual(['FROM ${NODE_IMAGE} AS build', 'FROM ${NODE_IMAGE}']);
+    const client = /apk add --no-cache postgresql(\d+)-client/.exec(dockerfile)?.[1];
+    for (const f of ['infra/docker-compose.yml', 'infra/docker-compose.pilot.yml', 'infra/docker-compose.prod.yml']) {
+      expect(compose(f).services.db!.image, f).toBe(`postgis/postgis:${client}-3.5-alpine`);
+    }
+  });
+
   it('is healthy only when ready (/ready: the startup sequence passed)', () => {
     expect(dockerfile).toMatch(/HEALTHCHECK [^\n]*\n\s+CMD \["node", "-e", "fetch\('http:\/\/127\.0\.0\.1:8080\/ready'\)/);
   });
@@ -148,5 +160,21 @@ describe('the API image', () => {
   it('the dev stack, the tile builder and both live stacks use the same pinned Valhalla', () => {
     expect(read('services/routing/docker-compose.valhalla.yml')).toContain(VALHALLA_DIGEST);
     expect(read('services/routing/build-tiles.sh')).toContain(VALHALLA_DIGEST);
+  });
+});
+
+describe('the dev stack (Makefile)', () => {
+  const make = read('Makefile');
+  const recipe = (target: string): string => new RegExp(`^${target}:[^\\n]*\\n((?:\\t[^\\n]*\\n)+)`, 'm').exec(make)?.[1] ?? '';
+
+  it("`make up` doesn't wait on the API: dev isn't ready (so not healthy) until a routing graph is served", () => {
+    expect(recipe('up')).toContain('$(COMPOSE) up -d --build');
+    expect(recipe('up')).not.toContain('--wait');
+  });
+
+  it('`make up-routing` restarts the API on the graph just built (read once, at startup) and waits until it is ready', () => {
+    expect(recipe('up-routing')).toContain('test -f services/routing/data-version.json');
+    expect(recipe('up-routing')).toContain('$(COMPOSE) --profile routing up -d --wait valhalla');
+    expect(recipe('up-routing')).toContain('$(COMPOSE) up -d --force-recreate --wait api worker');
   });
 });

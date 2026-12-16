@@ -1,7 +1,11 @@
-# Local / pilot stack: api + db + cache (+ routing under the `routing` profile).
+# Local dev stack: api + worker + db + cache (+ Valhalla under the `routing` profile). The pilot and
+# production stacks are docker-compose.pilot.yml / docker-compose.prod.yml.
 #
-#   docker compose -f infra/docker-compose.yml --env-file .env up -d --build
-#   docker compose -f infra/docker-compose.yml --env-file .env --profile routing up -d   # once tiles are built
+#   make up            # docker compose -f infra/docker-compose.yml --env-file .env up -d --build
+#   make up-routing    # once tiles are built: Valhalla, then the API restarted on that graph
+#
+# The api container is healthy only when ready (the image's HEALTHCHECK on /ready), and dev isn't
+# ready until a routing graph is served, so `make up` doesn't --wait on it; `make smoke` checks it.
 #
 name: drayvision
 

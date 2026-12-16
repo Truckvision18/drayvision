@@ -1,6 +1,12 @@
 # syntax=docker/dockerfile:1
 # Build context: repository root (see infra/docker-compose.yml).
-FROM node:22-alpine AS build
+# The Alpine release is pinned, not floating: the runtime stage needs the pg_dump / pg_restore that
+# match the database's major version (postgis/postgis:16), and each Alpine release carries only a
+# few Postgres majors. Alpine 3.24 has postgresql16-client; 3.25 (what plain node:22-alpine moved
+# to in Dec 2026) has only 17-19. Verified 2026-12-16 (docs/COSTS.md). Before moving to a newer
+# Alpine, check its package index still has postgresql16-client, or move the database up first.
+ARG NODE_IMAGE=node:22-alpine3.24
+FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
@@ -16,13 +22,13 @@ COPY services/api services/api
 RUN ./node_modules/.bin/tsc -b packages/shared services/api \
  && npm prune --omit=dev --workspaces --include-workspace-root
 
-FROM node:22-alpine
+FROM ${NODE_IMAGE}
 ENV NODE_ENV=production DRAYVISION_ROOT=/app
 WORKDIR /app
-# Phase 13: the worker's daily backups and restore drills run pg_dump / pg_restore, which must be at
-# least the server's major version (postgis/postgis:16). The Alpine package name is not verified
-# from this repo's build environment (docs/COSTS.md): the version check makes a wrong name or a
-# missing tool fail the image build instead of the first backup.
+# Phase 13: the worker's daily backups and restore drills run pg_dump / pg_restore. They match the
+# server's major version (16): a newer pg_dump's output isn't guaranteed to restore into an older
+# server, and the drill restores with --exit-on-error. The version check makes a missing package
+# or tool fail the image build instead of the first backup.
 RUN apk add --no-cache postgresql16-client \
  && pg_dump --version && pg_restore --version
 COPY --from=build /app/node_modules node_modules

@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { HealthResponseSchema, RouteResponseSchema, type LngLat } from '@drayvision/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../config/index.js';
@@ -270,6 +273,28 @@ describe('Phase 13 acceptance: the startup sequence and killing the routing cont
     ]);
     expect((await app.inject({ method: 'POST', url: '/route', headers: auth(), payload: {} })).statusCode).toBe(503);
     expect((await health(app)).body.readiness.steps.map((s) => s.status)).toEqual(['OK', 'OK', 'OK', 'OK', 'OK', 'FAILED']);
+  });
+});
+
+describe('a routing graph built while the API runs (dev: make up, then make tiles)', () => {
+  it('stays not ready, and says to restart the API instead of "missing"', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dv-graph-'));
+    try {
+      const file = join(dir, 'data-version.json');
+      const { ctx, app } = await deployment({ paths: { routingDataVersionFile: file } });
+      ctx.data = { ...ctx.data, routingGraphVersion: 'not-built', routingEngineVersion: null, routingDataVersionSha256: null };
+      let state = await ctx.readiness.check();
+      expect(state).toMatchObject({ ready: false, failed: 'ROUTING' });
+      expect(state.reason).toBe(`ROUTING: no routing graph recorded (${file} missing): unknown data version`);
+
+      writeFileSync(file, JSON.stringify({ osmExtractDate: GRAPH, valhallaVersion: ENGINE }));
+      state = await ctx.readiness.check();
+      expect(state).toMatchObject({ ready: false, failed: 'ROUTING' });
+      expect(state.reason).toBe(`ROUTING: a routing graph was built after this process started (${file} is there now): restart the API to load it`);
+      expect((await app.inject({ url: '/ready' })).statusCode).toBe(503);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
